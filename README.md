@@ -11,6 +11,14 @@ Each service also has a two-letter alias: `gh` (github), `gl` (gitlab),
 command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 `ggl ls-mr`.
 
+Inside a repo, `auto` guesses the service from a git remote, e.g.
+`githost auto ls-pr`. The remote is `-R`, else the first one named after a
+service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
+named after a service is that service; otherwise its host is matched against
+each service's default (github.com, gitlab.com, bitbucket.org, and
+localhost for forgejo). Everything else works as when you name the service,
+so a self-hosted instance elsewhere still needs `-b`.
+
 Use github's API to list the existing repositories in JSON format:
 
 `githost github ls-repo`

@@ -1086,6 +1086,36 @@ SERVICES: Dict[str, Type[Service]] = {
     for service in [Github, Bitbucket, Gitlab, Forgejo]
     for name in (service.name, service.alias)}
 
+def guess_host_type(remote: str, url: str) -> Optional[str]:
+    """Guesses the service of a git remote from its name and url, or None.
+
+    A remote named after a service (e.g. "forgejo" or "gl") is that service.
+    Otherwise the url's host is compared with each service's default API
+    host, or the host it's a subdomain of (api.github.com for github.com)."""
+    if remote in SERVICES:
+        return SERVICES[remote].name
+    host, _ = parse_remote_url(url)
+    for service in [Github, Bitbucket, Gitlab, Forgejo]:
+        api_host = urllib.parse.urlparse(service.base).hostname or ""
+        if host and (api_host == host or api_host.endswith(f".{host}")):
+            return service.name
+    return None
+
+def guess_remote(remote: Optional[str]) -> str:
+    """Returns the remote githost auto guesses the service from.
+
+    -R if given, else the first remote named after a service (the name the
+    commands look for), else origin, else the only remote."""
+    if remote:
+        return remote
+    remotes = git("remote").split()
+    named = [r for r in remotes if r in SERVICES]
+    if named:
+        return named[0]
+    if "origin" in remotes or len(remotes) != 1:
+        return "origin"
+    return remotes[0]
+
 def main(argv: Optional[List[str]] = None,
          service: Optional[Type[Service]] = None) -> int:
     """Main function.
@@ -1105,7 +1135,10 @@ def main(argv: Optional[List[str]] = None,
         parser.set_defaults(service=service.name)
     else:
         parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars='@')
-        parser.add_argument("service", choices=list(SERVICES.keys()))
+        parser.add_argument("service", metavar="SERVICE",
+                            choices=list(SERVICES.keys()) + ["auto"],
+                            help="one of " + ", ".join(SERVICES) + ", or auto to guess "
+                            "it from the git remote's name and url")
     # help = "one of {}".format(" ".join(SERVICES.keys())))
     parser.add_argument("-a", "--authinfo", help=".authinfo or .netrc file path",
                         default=os.path.expanduser("~/.authinfo"))
@@ -1314,6 +1347,21 @@ def main(argv: Optional[List[str]] = None,
         requests_log.setLevel(logging.DEBUG)
         requests_log.propagate = True
 
+    if args.service == "auto":
+        try:
+            remote = guess_remote(getattr(args, "remote", None))
+            url = git("remote", "get-url", remote)
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            parser.error("auto: no git remote to guess the service from; "
+                         "pick one with -R or name the service")
+        guessed = guess_host_type(remote, url)
+        if not guessed:
+            parser.error(f"auto: can't tell the service of remote {remote} ({url}); "
+                         "name it instead")
+        args.service = guessed
+        # so the command reads the repo from the remote the guess came from
+        if "remote" in vars(args) and not args.remote:
+            args.remote = remote
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:
