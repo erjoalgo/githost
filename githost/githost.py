@@ -237,7 +237,10 @@ class Service:
             raise GithostError(
                 f"{len(login_lines)} lines for login {self.user()} "
                 f"at {self.api_host()} in {authinfo}; remove the rejected one by hand")
-        if login_lines[0][len(prefix):].split()[:1] != [self.auth.passwd]:
+        login_line = login_lines[0]
+        # the token is the word after the prefix; more keys may follow it
+        token = login_line[len(prefix):].split(" ")[0]
+        if token != self.auth.passwd:
             raise GithostError(
                 f"the line for login {self.user()} at {self.api_host()} "
                 f"in {authinfo} no longer holds the rejected token; check it by hand")
