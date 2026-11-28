@@ -33,14 +33,14 @@ class AuthinfoTest(unittest.TestCase):
 
     def test_yes_writes_token(self):
         self.assertEqual(self.prompt_password("0"),
-                         "machine api.github.com login alice password tok\n")
+                         "machine api.github.com login alice password tok app github\n")
 
     def test_without_a_terminal_exits_instead_of_prompting(self):
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         with open(authinfo, "w") as fh:
-            fh.write("machine api.github.com login alice password tok\n")
+            fh.write("machine api.github.com login alice password tok app github\n")
         service = githost.Github(
             githost.Auth(user="claude", passwd=None, authinfo=authinfo))
         with mock.patch("sys.stdin.isatty", return_value=False), \
@@ -136,8 +136,8 @@ class RejectedTokenTest(unittest.TestCase):
                           "https://api.github.com/user",
                           "https://api.github.com/user/keys"])
         self.assertNotEqual(sent[0][1], sent[2][1])
-        self.assertEqual(contents,
-                         "machine api.github.com login alice password new-tok\n")
+        self.assertEqual(contents, "machine api.github.com login alice "
+                                   "password new-tok app github\n")
 
     def test_declining_keeps_the_token(self):
         sent, contents = self.send(isatty=True, answer="1")

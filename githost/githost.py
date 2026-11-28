@@ -165,7 +165,8 @@ class Service:
         assert authinfo
         machine = self.api_host()
         with open(authinfo, "a") as fh:
-            print(f"machine {machine} login {user} password {passwd}", file = fh)
+            print(f"machine {machine} login {user} password {passwd} app {self.name}",
+                  file = fh)
 
     def user(self, prompt: str = "enter username: ") -> str:
         """Read or prompt for the service username."""
