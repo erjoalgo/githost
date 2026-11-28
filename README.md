@@ -16,8 +16,10 @@ Inside a repo, `auto` guesses the service from a git remote, e.g.
 service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
 named after a service is that service; otherwise its host is matched against
 each service's default (github.com, gitlab.com, bitbucket.org, and
-localhost for forgejo). Everything else works as when you name the service,
-so a self-hosted instance elsewhere still needs `-b`.
+localhost for forgejo); failing that, a service whose name the remote's name
+or url contains (`forgejo-poweredge`, `https://forgejo.example.com/...`).
+Everything else works as when you name the service, so a self-hosted instance
+elsewhere still needs `-b`.
 
 Use github's API to list the existing repositories in JSON format:
 

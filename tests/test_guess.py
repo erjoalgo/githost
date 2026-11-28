@@ -36,8 +36,27 @@ class GuessHostTypeTest(unittest.TestCase):
         for url, service in cases.items():
             self.assertEqual(githost.guess_host_type("origin", url), service, url)
 
+    def test_service_name_inside_the_remote_name_or_url(self):
+        cases = [("forgejo-poweredge", "ssh://git@poweredge.lan/a/b.git"),
+                 ("origin", "https://forgejo.example.com/a/b"),
+                 ("origin", "https://git.example.com/forgejo/b")]
+        for remote, url in cases:
+            self.assertEqual(githost.guess_host_type(remote, url), "forgejo", url)
+
+    def test_default_host_wins_over_a_name_inside(self):
+        self.assertEqual(githost.guess_host_type("forgejo-mirror",
+                                                 "git@github.com:a/b.git"), "github")
+        self.assertEqual(githost.guess_host_type("origin",
+                                                 "git@github.com:a/gitlab-tools.git"),
+                         "github")
+
+    def test_aliases_count_only_as_the_whole_name(self):
+        for remote, url in [("global", "https://git.example.com/a"),
+                            ("origin", "https://bbox.example.com/a")]:
+            self.assertIsNone(githost.guess_host_type(remote, url), url)
+
     def test_unknown_host(self):
-        for url in ["https://git.example.com/a/b", "git@notgithub.com:a/b.git"]:
+        for url in ["https://git.example.com/a/b", "git@example.org:a/b.git"]:
             self.assertIsNone(githost.guess_host_type("origin", url), url)
 
 
