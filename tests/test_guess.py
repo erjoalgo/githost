@@ -100,6 +100,31 @@ class AuthinfoAppTest(unittest.TestCase):
                          "forgejo")
 
 
+class GuessBaseTest(unittest.TestCase):
+    """Check the API base derived from a self-hosted remote."""
+
+    def test_self_hosted_bases(self):
+        cases = [(githost.Forgejo, "http://poweredge.lan:3000/a/b.git",
+                  "http://poweredge.lan:3000/api/v1"),
+                 (githost.Forgejo, "https://u@git.example.com/a/b.git",
+                  "https://git.example.com/api/v1"),
+                 (githost.Gitlab, "git@git.corp:a/b.git", "https://git.corp/api/v4"),
+                 (githost.Github, "ssh://git@gh.corp:2222/a/b.git",
+                  "https://gh.corp/api/v3")]
+        for service, url, base in cases:
+            self.assertEqual(githost.guess_base(service, url), base, url)
+
+    def test_default_host_keeps_the_default_base(self):
+        cases = [(githost.Forgejo, "ssh://git@localhost:2222/a/b.git"),
+                 (githost.Github, "git@github.com:a/b.git"),
+                 (githost.Gitlab, "https://gitlab.com/a/b.git")]
+        for service, url in cases:
+            self.assertIsNone(githost.guess_base(service, url), url)
+
+    def test_bitbucket_has_no_self_hosted_api(self):
+        self.assertIsNone(githost.guess_base(githost.Bitbucket, "git@bb.corp:a/b.git"))
+
+
 class GuessRemoteTest(unittest.TestCase):
     """Check which remote auto guesses from."""
 
@@ -146,6 +171,12 @@ class MainAutoTest(unittest.TestCase):
                                  "auto", "ls-pr"])
         self.assertEqual(pr_list.call_args.args[0].base,
                          "https://git.example.com/api/v1")
+
+    def test_self_hosted_remote_gets_its_own_base(self):
+        pr_list = self.run_main({"forgejo": "http://poweredge.lan:3000/a/b.git"},
+                                ["-u", "alice", "auto", "ls-pr"])
+        self.assertEqual(pr_list.call_args.args[0].base,
+                         "http://poweredge.lan:3000/api/v1")
 
     def test_unguessable_remote_exits(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
