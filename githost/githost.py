@@ -1110,7 +1110,7 @@ def guess_host_type(remote: str, url: str,
     host, _ = parse_remote_url(url)
     for service in SERVICE_CLASSES:
         api_host = urllib.parse.urlparse(service.base).hostname or ""
-        if host and (api_host == host or api_host.endswith(f".{host}")):
+        if host and api_host.endswith(host):
             return service.name
     for service in SERVICE_CLASSES:
         if service.name in remote.lower() or service.name in url.lower():
