@@ -11,6 +11,18 @@ Each service also has a two-letter alias: `gh` (github), `gl` (gitlab),
 command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 `ggl ls-mr`.
 
+Inside a repo, `auto` guesses the service from a git remote, e.g.
+`githost auto ls-pr`. The remote is `-R`, else the first one named after a
+service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
+named after a service is that service, else the one its authinfo line is
+tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
+forgejo` (`port` and `app` go after the password; a line with a port must have
+the remote's). Otherwise its host is matched against each service's default
+(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing that, a service whose name the remote's name
+or url contains (`forgejo-poweredge`, `https://forgejo.example.com/...`).
+Everything else works as when you name the service, so a self-hosted instance
+elsewhere still needs `-b`.
+
 Use github's API to list the existing repositories in JSON format:
 
 `githost github ls-repo`
@@ -84,7 +96,8 @@ opened in `$EDITOR` to become the title (first line) and description, unless
 The forgejo service defaults to a private instance at `http://localhost:3123`;
 pass `-b https://forgejo.example.com/api/v1` for another one. It authenticates
 with an access token (Settings → Applications), stored in `~/.authinfo` under
-the API host, e.g. `machine localhost login alice password <token>`.
+the API host, e.g. `machine localhost login alice password <token> app forgejo`
+(githost adds the `app` tag when it saves a token).
 With several logins for one host, `-u` picks the line; it defaults to
 `$GITHOST_USER`, else the first line for the host. E.g. to have your shells act
 as you while an agent uses its own account, put your line first and set

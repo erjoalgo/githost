@@ -33,14 +33,14 @@ class AuthinfoTest(unittest.TestCase):
 
     def test_yes_writes_token(self):
         self.assertEqual(self.prompt_password("0"),
-                         "machine api.github.com login alice password tok\n")
+                         "machine api.github.com login alice password tok app github\n")
 
     def test_without_a_terminal_exits_instead_of_prompting(self):
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         with open(authinfo, "w") as fh:
-            fh.write("machine api.github.com login alice password tok\n")
+            fh.write("machine api.github.com login alice password tok app github\n")
         service = githost.Github(
             githost.Auth(user="claude", passwd=None, authinfo=authinfo))
         with mock.patch("sys.stdin.isatty", return_value=False), \
@@ -57,14 +57,16 @@ class AuthinfoTest(unittest.TestCase):
 class ReadAuthinfoTest(unittest.TestCase):
     """Check which authinfo line is used when several match the host."""
 
+    contents = ("machine localhost login claude password claude-tok\n"
+                "machine localhost login alice password alice-tok\n")
+
     def read(self, user):
         """Returns (user, passwd) read from an authinfo with two logins for the host."""
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         with open(authinfo, "w") as fh:
-            fh.write("machine localhost login claude password claude-tok\n"
-                     "machine localhost login alice password alice-tok\n")
+            fh.write(self.contents)
         service = githost.Forgejo(
             githost.Auth(user=user, passwd=None, authinfo=authinfo))
         with mock.patch("sys.stdout", new_callable=io.StringIO):
@@ -79,6 +81,10 @@ class ReadAuthinfoTest(unittest.TestCase):
 
     def test_username_without_a_line_is_not_replaced(self):
         self.assertEqual(self.read("bob"), ("bob", None))
+
+    def test_keys_after_the_password_are_not_part_of_it(self):
+        self.contents = "machine localhost login alice password alice-tok app forgejo\n"
+        self.assertEqual(self.read(None), ("alice", "alice-tok"))
 
 
 class RejectedTokenTest(unittest.TestCase):
@@ -130,8 +136,8 @@ class RejectedTokenTest(unittest.TestCase):
                           "https://api.github.com/user",
                           "https://api.github.com/user/keys"])
         self.assertNotEqual(sent[0][1], sent[2][1])
-        self.assertEqual(contents,
-                         "machine api.github.com login alice password new-tok\n")
+        self.assertEqual(contents, "machine api.github.com login alice "
+                                   "password new-tok app github\n")
 
     def test_declining_keeps_the_token(self):
         sent, contents = self.send(isatty=True, answer="1")
@@ -183,6 +189,11 @@ class RemoveAuthinfoTest(unittest.TestCase):
             self.remove("machine localhost login claude password c-tok\n"
                         "machine localhost login claude password other-tok\n",
                         "claude", "c-tok")
+
+    def test_line_with_keys_after_the_token_is_removed(self):
+        self.assertEqual(
+            self.remove("machine localhost login claude password c-tok app forgejo\n",
+                        "claude", "c-tok"), "")
 
     def test_line_with_another_token_exits(self):
         with self.assertRaises(githost.GithostError):

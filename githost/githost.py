@@ -135,7 +135,7 @@ class Service:
             machine = self.api_host()
             # TODO(ealfonso) support changing token order
             login = re.escape(auth.user) if auth.user else ".*"
-            pat = re.compile("^machine {} login ({}) password (.*)"
+            pat = re.compile(r"^machine {} login ({}) password (\S+)"
                              .format(re.escape(machine), login))
             try:
                 with open(authinfo, "r") as fh:
@@ -165,7 +165,8 @@ class Service:
         assert authinfo
         machine = self.api_host()
         with open(authinfo, "a") as fh:
-            print(f"machine {machine} login {user} password {passwd}", file = fh)
+            print(f"machine {machine} login {user} password {passwd} app {self.name}",
+                  file = fh)
 
     def user(self, prompt: str = "enter username: ") -> str:
         """Read or prompt for the service username."""
@@ -236,7 +237,10 @@ class Service:
             raise GithostError(
                 f"{len(login_lines)} lines for login {self.user()} "
                 f"at {self.api_host()} in {authinfo}; remove the rejected one by hand")
-        if login_lines[0] != prefix + str(self.auth.passwd):
+        login_line = login_lines[0]
+        # the token is the word after the prefix; more keys may follow it
+        token = login_line[len(prefix):].split(" ")[0]
+        if token != self.auth.passwd:
             raise GithostError(
                 f"the line for login {self.user()} at {self.api_host()} "
                 f"in {authinfo} no longer holds the rejected token; check it by hand")
@@ -1081,10 +1085,70 @@ class Forgejo(Service):
                              print_json=False)
         print(resp.json()["html_url"])
 
+SERVICE_CLASSES: List[Type[Service]] = [Github, Bitbucket, Gitlab, Forgejo]
+
 SERVICES: Dict[str, Type[Service]] = {
     name: service
-    for service in [Github, Bitbucket, Gitlab, Forgejo]
+    for service in SERVICE_CLASSES
     for name in (service.name, service.alias)}
+
+def guess_host_type(remote: str, url: str,
+                    authinfo: Optional[str] = None) -> Optional[str]:
+    """Guesses the service of a git remote from its name and url, or None.
+
+    A remote named after a service (e.g. "forgejo" or "gl") is that service,
+    else the app tag of the remote's authinfo line (see authinfo_app).
+    Otherwise the url's host is compared with each service's default API
+    host, or the host it's a subdomain of (api.github.com for github.com).
+    Failing that, a service whose name the remote's name or url contains
+    (e.g. "forgejo-poweredge") is that service."""
+    if remote in SERVICES:
+        return SERVICES[remote].name
+    app = authinfo_app(authinfo, url)
+    if app:
+        return app
+    host, _ = parse_remote_url(url)
+    for service in SERVICE_CLASSES:
+        api_host = urllib.parse.urlparse(service.base).hostname or ""
+        if host and api_host.endswith(host):
+            return service.name
+    for service in SERVICE_CLASSES:
+        if service.name in remote.lower() or service.name in url.lower():
+            return service.name
+    return None
+
+def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
+    """Returns the service an authinfo line for the url's host and port is
+    tagged with, e.g. "machine h login u password t port 3000 app forgejo".
+
+    A line without a port fits any port of the host."""
+    host, _ = parse_remote_url(url)
+    if not host or not authinfo or not os.path.exists(authinfo):
+        return None
+    port = urllib.parse.urlparse(url).port if "://" in url else None
+    with open(authinfo) as fh:
+        for line in fh:
+            words = line.split()
+            entry = dict(zip(words[0::2], words[1::2]))
+            if (entry.get("machine") == host and entry.get("app") in SERVICES
+                    and entry.get("port") in (None, str(port))):
+                return SERVICES[entry["app"]].name
+    return None
+
+def guess_remote(remote: Optional[str]) -> str:
+    """Returns the remote githost auto guesses the service from.
+
+    -R if given, else the first remote named after a service (the name the
+    commands look for), else origin, else the only remote."""
+    if remote:
+        return remote
+    remotes = git("remote").split()
+    named = [r for r in remotes if r in SERVICES]
+    if named:
+        return named[0]
+    if "origin" in remotes or len(remotes) != 1:
+        return "origin"
+    return remotes[0]
 
 def main(argv: Optional[List[str]] = None,
          service: Optional[Type[Service]] = None) -> int:
@@ -1105,7 +1169,10 @@ def main(argv: Optional[List[str]] = None,
         parser.set_defaults(service=service.name)
     else:
         parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars='@')
-        parser.add_argument("service", choices=list(SERVICES.keys()))
+        parser.add_argument("service", metavar="SERVICE",
+                            choices=list(SERVICES.keys()) + ["auto"],
+                            help="one of " + ", ".join(SERVICES) + ", or auto to guess "
+                            "it from the git remote's name and url")
     # help = "one of {}".format(" ".join(SERVICES.keys())))
     parser.add_argument("-a", "--authinfo", help=".authinfo or .netrc file path",
                         default=os.path.expanduser("~/.authinfo"))
@@ -1314,6 +1381,21 @@ def main(argv: Optional[List[str]] = None,
         requests_log.setLevel(logging.DEBUG)
         requests_log.propagate = True
 
+    if args.service == "auto":
+        try:
+            remote = guess_remote(getattr(args, "remote", None))
+            url = git("remote", "get-url", remote)
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            parser.error("auto: no git remote to guess the service from; "
+                         "pick one with -R or name the service")
+        guessed = guess_host_type(remote, url, args.authinfo)
+        if not guessed:
+            parser.error(f"auto: can't tell the service of remote {remote} ({url}); "
+                         "name it instead")
+        args.service = guessed
+        # so the command reads the repo from the remote the guess came from
+        if "remote" in vars(args) and not args.remote:
+            args.remote = remote
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:
