@@ -1081,9 +1081,11 @@ class Forgejo(Service):
                              print_json=False)
         print(resp.json()["html_url"])
 
+SERVICE_CLASSES: List[Type[Service]] = [Github, Bitbucket, Gitlab, Forgejo]
+
 SERVICES: Dict[str, Type[Service]] = {
     name: service
-    for service in [Github, Bitbucket, Gitlab, Forgejo]
+    for service in SERVICE_CLASSES
     for name in (service.name, service.alias)}
 
 def guess_host_type(remote: str, url: str) -> Optional[str]:
@@ -1095,7 +1097,7 @@ def guess_host_type(remote: str, url: str) -> Optional[str]:
     if remote in SERVICES:
         return SERVICES[remote].name
     host, _ = parse_remote_url(url)
-    for service in [Github, Bitbucket, Gitlab, Forgejo]:
+    for service in SERVICE_CLASSES:
         api_host = urllib.parse.urlparse(service.base).hostname or ""
         if host and (api_host == host or api_host.endswith(f".{host}")):
             return service.name
