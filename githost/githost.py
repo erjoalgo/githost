@@ -135,7 +135,7 @@ class Service:
             machine = self.api_host()
             # TODO(ealfonso) support changing token order
             login = re.escape(auth.user) if auth.user else ".*"
-            pat = re.compile("^machine {} login ({}) password (.*)"
+            pat = re.compile(r"^machine {} login ({}) password (\S+)"
                              .format(re.escape(machine), login))
             try:
                 with open(authinfo, "r") as fh:
@@ -236,7 +236,7 @@ class Service:
             raise GithostError(
                 f"{len(login_lines)} lines for login {self.user()} "
                 f"at {self.api_host()} in {authinfo}; remove the rejected one by hand")
-        if login_lines[0] != prefix + str(self.auth.passwd):
+        if login_lines[0][len(prefix):].split()[:1] != [self.auth.passwd]:
             raise GithostError(
                 f"the line for login {self.user()} at {self.api_host()} "
                 f"in {authinfo} no longer holds the rejected token; check it by hand")

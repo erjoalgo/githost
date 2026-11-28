@@ -57,14 +57,16 @@ class AuthinfoTest(unittest.TestCase):
 class ReadAuthinfoTest(unittest.TestCase):
     """Check which authinfo line is used when several match the host."""
 
+    contents = ("machine localhost login claude password claude-tok\n"
+                "machine localhost login alice password alice-tok\n")
+
     def read(self, user):
         """Returns (user, passwd) read from an authinfo with two logins for the host."""
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         with open(authinfo, "w") as fh:
-            fh.write("machine localhost login claude password claude-tok\n"
-                     "machine localhost login alice password alice-tok\n")
+            fh.write(self.contents)
         service = githost.Forgejo(
             githost.Auth(user=user, passwd=None, authinfo=authinfo))
         with mock.patch("sys.stdout", new_callable=io.StringIO):
@@ -79,6 +81,10 @@ class ReadAuthinfoTest(unittest.TestCase):
 
     def test_username_without_a_line_is_not_replaced(self):
         self.assertEqual(self.read("bob"), ("bob", None))
+
+    def test_keys_after_the_password_are_not_part_of_it(self):
+        self.contents = "machine localhost login alice password alice-tok app forgejo\n"
+        self.assertEqual(self.read(None), ("alice", "alice-tok"))
 
 
 class RejectedTokenTest(unittest.TestCase):
@@ -183,6 +189,11 @@ class RemoveAuthinfoTest(unittest.TestCase):
             self.remove("machine localhost login claude password c-tok\n"
                         "machine localhost login claude password other-tok\n",
                         "claude", "c-tok")
+
+    def test_line_with_keys_after_the_token_is_removed(self):
+        self.assertEqual(
+            self.remove("machine localhost login claude password c-tok app forgejo\n",
+                        "claude", "c-tok"), "")
 
     def test_line_with_another_token_exits(self):
         with self.assertRaises(githost.GithostError):
