@@ -1088,16 +1088,21 @@ SERVICES: Dict[str, Type[Service]] = {
     for service in SERVICE_CLASSES
     for name in (service.name, service.alias)}
 
-def guess_host_type(remote: str, url: str) -> Optional[str]:
+def guess_host_type(remote: str, url: str,
+                    authinfo: Optional[str] = None) -> Optional[str]:
     """Guesses the service of a git remote from its name and url, or None.
 
-    A remote named after a service (e.g. "forgejo" or "gl") is that service.
+    A remote named after a service (e.g. "forgejo" or "gl") is that service,
+    else the app tag of the remote's authinfo line (see authinfo_app).
     Otherwise the url's host is compared with each service's default API
     host, or the host it's a subdomain of (api.github.com for github.com).
     Failing that, a service whose name the remote's name or url contains
     (e.g. "forgejo-poweredge") is that service."""
     if remote in SERVICES:
         return SERVICES[remote].name
+    app = authinfo_app(authinfo, url)
+    if app:
+        return app
     host, _ = parse_remote_url(url)
     for service in SERVICE_CLASSES:
         api_host = urllib.parse.urlparse(service.base).hostname or ""
@@ -1106,6 +1111,24 @@ def guess_host_type(remote: str, url: str) -> Optional[str]:
     for service in SERVICE_CLASSES:
         if service.name in remote.lower() or service.name in url.lower():
             return service.name
+    return None
+
+def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
+    """Returns the service an authinfo line for the url's host and port is
+    tagged with, e.g. "machine h login u password t port 3000 app forgejo".
+
+    A line without a port fits any port of the host."""
+    host, _ = parse_remote_url(url)
+    if not host or not authinfo or not os.path.exists(authinfo):
+        return None
+    port = urllib.parse.urlparse(url).port if "://" in url else None
+    with open(authinfo) as fh:
+        for line in fh:
+            words = line.split()
+            entry = dict(zip(words[0::2], words[1::2]))
+            if (entry.get("machine") == host and entry.get("app") in SERVICES
+                    and entry.get("port") in (None, str(port))):
+                return SERVICES[entry["app"]].name
     return None
 
 def guess_remote(remote: Optional[str]) -> str:
@@ -1361,7 +1384,7 @@ def main(argv: Optional[List[str]] = None,
         except (subprocess.CalledProcessError, FileNotFoundError):
             parser.error("auto: no git remote to guess the service from; "
                          "pick one with -R or name the service")
-        guessed = guess_host_type(remote, url)
+        guessed = guess_host_type(remote, url, args.authinfo)
         if not guessed:
             parser.error(f"auto: can't tell the service of remote {remote} ({url}); "
                          "name it instead")

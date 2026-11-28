@@ -1,7 +1,9 @@
 """Tests for guessing the service with githost auto."""
 
 import io
+import os
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -60,6 +62,44 @@ class GuessHostTypeTest(unittest.TestCase):
             self.assertIsNone(githost.guess_host_type("origin", url), url)
 
 
+class AuthinfoAppTest(unittest.TestCase):
+    """Check a remote's service is read from its authinfo line's app tag."""
+
+    def guess(self, remote, url, contents):
+        """Returns guess_host_type's guess with an authinfo holding contents."""
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        authinfo = os.path.join(tmpdir.name, "authinfo")
+        with open(authinfo, "w") as fh:
+            fh.write(contents)
+        return githost.guess_host_type(remote, url, authinfo)
+
+    LINE = "machine poweredge.lan login u password t port 3000 app forgejo\n"
+
+    def test_tag_on_the_remotes_host_and_port(self):
+        self.assertEqual(self.guess("origin", "http://poweredge.lan:3000/a/b.git",
+                                    self.LINE), "forgejo")
+
+    def test_other_port_does_not_match(self):
+        for url in ["http://poweredge.lan:4000/a/b.git", "git@poweredge.lan:a/b.git"]:
+            self.assertIsNone(self.guess("origin", url, self.LINE), url)
+
+    def test_line_without_a_port_fits_any(self):
+        line = "machine poweredge.lan login u password t app gitlab\n"
+        self.assertEqual(self.guess("origin", "git@poweredge.lan:a/b.git", line),
+                         "gitlab")
+
+    def test_untagged_or_unknown_app_is_ignored(self):
+        for line in ["machine poweredge.lan login u password t\n",
+                     "machine poweredge.lan login u password t app gitea\n"]:
+            self.assertIsNone(self.guess("origin", "git@poweredge.lan:a/b.git", line))
+
+    def test_remote_name_wins_over_the_tag(self):
+        line = "machine poweredge.lan login u password t app gitlab\n"
+        self.assertEqual(self.guess("forgejo", "git@poweredge.lan:a/b.git", line),
+                         "forgejo")
+
+
 class GuessRemoteTest(unittest.TestCase):
     """Check which remote auto guesses from."""
 
@@ -89,7 +129,7 @@ class MainAutoTest(unittest.TestCase):
         """Runs githost with git remotes stubbed; returns Forgejo.pr_list's mock."""
         with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
              mock.patch.object(githost.Forgejo, "pr_list", autospec=True) as pr_list:
-            githost.main(argv)
+            githost.main(["-a", os.devnull] + argv)
         return pr_list
 
     def test_guesses_and_uses_that_remote(self):

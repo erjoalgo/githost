@@ -14,9 +14,11 @@ command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 Inside a repo, `auto` guesses the service from a git remote, e.g.
 `githost auto ls-pr`. The remote is `-R`, else the first one named after a
 service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
-named after a service is that service; otherwise its host is matched against
-each service's default (github.com, gitlab.com, bitbucket.org, and
-localhost for forgejo); failing that, a service whose name the remote's name
+named after a service is that service, else the one its authinfo line is
+tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
+forgejo` (`port` and `app` go after the password; a line with a port must have
+the remote's). Otherwise its host is matched against each service's default
+(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing that, a service whose name the remote's name
 or url contains (`forgejo-poweredge`, `https://forgejo.example.com/...`).
 Everything else works as when you name the service, so a self-hosted instance
 elsewhere still needs `-b`.
