@@ -18,8 +18,9 @@ named after a service is that service, else the one its authinfo line is
 tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
 forgejo` (`port` and `app` go after the password; a line with a port must have
 the remote's). Otherwise its host is matched against each service's default
-(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing that, a service whose name the remote's name
-or url contains (`forgejo-poweredge`, `https://forgejo.example.com/...`).
+(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing
+that, a service whose name the remote's name or url contains
+(`forgejo-poweredge`, `https://forgejo.example.com/...`).
 Everything else works as when you name the service, so a self-hosted instance
 elsewhere still needs `-b`.
 
