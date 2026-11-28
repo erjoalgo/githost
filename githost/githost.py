@@ -279,10 +279,18 @@ class Service:
             return None
         if not resp.ok:
             print (resp.text)
+            hint = self.error_hint(resp)
+            if hint:
+                print(hint, file=sys.stderr)
             resp.raise_for_status()
         if print_json:
             print (json.dumps(resp.json(), indent=4))
         return resp
+
+    def error_hint(self, resp: requests.Response) -> Optional[str]:
+        """Explain a failed response, when the service says more than its status."""
+        del resp
+        return None
 
     def git_add_remote(self, name: str, url: str) -> None:
         """Register the current githost service locally as a git remote."""
@@ -315,6 +323,7 @@ class Github(Service):
     base = "https://api.github.com"
 
     TOKEN_URL = "https://github.com/settings/tokens"
+    FINE_GRAINED_TOKEN_URL = "https://github.com/settings/personal-access-tokens"
 
     def __init__(self, auth: Auth) -> None:
         super().__init__(auth)
@@ -335,6 +344,34 @@ SHA256:br9IjFspm1vxR3iA35FWE+4VTyz1hYVLIE2t1/CeyWQ (DSA)
             prompt=f"enter github token ({self.TOKEN_URL}): ")
         req.headers["User-Agent"] = "anon"
         req.headers["Authorization"] = f"token {self.auth.passwd}"
+
+    def error_hint(self, resp: requests.Response) -> Optional[str]:
+        """Explain a 403 or 404 caused by the token lacking a scope or permission.
+
+        GitHub answers 404 rather than 403 to hide what the token can't see, and
+        lists the scopes involved in headers."""
+        if resp.status_code not in (403, 404):
+            return None
+        scopes = resp.headers.get("X-OAuth-Scopes")
+        accepted = resp.headers.get("X-Accepted-OAuth-Scopes")
+        if scopes is not None:
+            # a classic token
+            have = {scope.strip() for scope in scopes.split(",")}
+            need = [scope.strip() for scope in (accepted or "").split(",")
+                    if scope.strip()]
+            if not need or not have.isdisjoint(need):
+                return None
+            return (f"the token lacks a scope this endpoint needs:\n"
+                    f"  token's scopes: {scopes or 'none'}\n"
+                    f"  endpoint accepts: {', '.join(need)}\n"
+                    f"add one to the token at {self.TOKEN_URL}")
+        permissions = resp.headers.get("X-Accepted-GitHub-Permissions")
+        if not permissions:
+            return None
+        # a fine-grained token, whose permissions GitHub doesn't report
+        return (f"this endpoint needs the fine-grained token permission "
+                f"{permissions};\n"
+                f"check the token's permissions at {self.FINE_GRAINED_TOKEN_URL}")
 
     # TODO(ealfonso) rename to key_post
     def post_key(self, pubkey_path: str, pubkey_label: str, **kwargs: Any) -> None:
