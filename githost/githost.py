@@ -333,8 +333,8 @@ class Github(Service):
 
     @classmethod
     def base_for(cls, host: str) -> str:
-        # GitHub Enterprise serves its API under /api/v3
-        return cls.base if host == "github.com" else f"https://{host}/api/v3"
+        is_github_enterprise = host != "github.com"
+        return f"https://{host}/api/v3" if is_github_enterprise else cls.base
 
     TOKEN_URL = "https://github.com/settings/tokens"
     FINE_GRAINED_TOKEN_URL = "https://github.com/settings/personal-access-tokens"
