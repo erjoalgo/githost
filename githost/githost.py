@@ -128,8 +128,9 @@ class Service:
         self.auth = auth
 
     @classmethod
-    def base_for(cls, host: str) -> str:
-        """Returns the API base url of this service's instance at host."""
+    def base_for(cls, web_root: str) -> str:
+        """Returns the API base url of this service's instance at web_root,
+        e.g. https://git.corp or http://poweredge.lan:3000."""
         return cls.base
 
     def read_authinfo(self) -> Optional[Auth]:
@@ -332,9 +333,9 @@ class Github(Service):
     base = "https://api.github.com"
 
     @classmethod
-    def base_for(cls, host: str) -> str:
-        is_github_enterprise = host != "github.com"
-        return f"https://{host}/api/v3" if is_github_enterprise else cls.base
+    def base_for(cls, web_root: str) -> str:
+        is_github_enterprise = urllib.parse.urlparse(web_root).hostname != "github.com"
+        return f"{web_root}/api/v3" if is_github_enterprise else cls.base
 
     TOKEN_URL = "https://github.com/settings/tokens"
     FINE_GRAINED_TOKEN_URL = "https://github.com/settings/personal-access-tokens"
@@ -504,8 +505,8 @@ class Gitlab(Service):
     base = "https://gitlab.com/api/v4"
 
     @classmethod
-    def base_for(cls, host: str) -> str:
-        return f"https://{host}/api/v4"
+    def base_for(cls, web_root: str) -> str:
+        return f"{web_root}/api/v4"
 
     def token_url(self) -> str:
         """Returns the url where a personal access token can be created."""
@@ -657,8 +658,9 @@ class Forgejo(Service):
     base = "http://localhost:3123/api/v1"
 
     @classmethod
-    def base_for(cls, host: str) -> str:
-        return cls.base if host == "localhost" else f"https://{host}/api/v1"
+    def base_for(cls, web_root: str) -> str:
+        is_default = urllib.parse.urlparse(web_root).hostname == "localhost"
+        return cls.base if is_default else f"{web_root}/api/v1"
 
     def web_url(self) -> str:
         """Returns the instance's web root, e.g. http://localhost:3123."""
@@ -1155,7 +1157,7 @@ def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
 
 def remote_base(service: Type[Service], remote: Optional[str],
                 authinfo: Optional[str]) -> Optional[str]:
-    """Returns the service's API base at a git remote's host, or None.
+    """Returns the service's API base at a git remote's web server, or None.
 
     The remote defaults to the one named after the service, else origin, as
     the commands' own -R does. None unless guess_host_type agrees the remote
@@ -1170,7 +1172,19 @@ def remote_base(service: Type[Service], remote: Optional[str],
     host, _ = parse_remote_url(url)
     if not host or guess_host_type(remote, url, authinfo) != service.name:
         return None
-    return service.base_for(host)
+    return service.base_for(remote_web_root(url))
+
+def remote_web_root(url: str) -> str:
+    """Returns the web server behind a git remote, e.g. http://poweredge.lan:3000.
+
+    http(s) remotes keep their scheme and port; ssh and scp-like remotes map to
+    https on the same host, since their port is the ssh one."""
+    parsed = urllib.parse.urlparse(url) if "://" in url else None
+    if parsed and parsed.scheme in ("http", "https"):
+        port = f":{parsed.port}" if parsed.port else ""
+        return f"{parsed.scheme}://{parsed.hostname}{port}"
+    host, _ = parse_remote_url(url)
+    return f"https://{host}"
 
 def guess_remote(remote: Optional[str]) -> str:
     """Returns the remote githost auto guesses the service from.

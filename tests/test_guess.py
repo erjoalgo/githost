@@ -101,19 +101,33 @@ class AuthinfoAppTest(unittest.TestCase):
 
 
 class BaseForTest(unittest.TestCase):
-    """Check each service's API base at a host."""
+    """Check each service's API base at a web root."""
 
     def test_bases(self):
-        cases = [(githost.Github, "github.com", githost.Github.base),
-                 (githost.Github, "gh.corp", "https://gh.corp/api/v3"),
-                 (githost.Gitlab, "gitlab.com", githost.Gitlab.base),
-                 (githost.Gitlab, "git.corp", "https://git.corp/api/v4"),
-                 (githost.Forgejo, "localhost", githost.Forgejo.base),
-                 (githost.Forgejo, "poweredge.lan", "https://poweredge.lan/api/v1"),
-                 (githost.Bitbucket, "bitbucket.org", githost.Bitbucket.base),
-                 (githost.Bitbucket, "bb.corp", githost.Bitbucket.base)]
-        for service, host, base in cases:
-            self.assertEqual(service.base_for(host), base, (service.name, host))
+        cases = [(githost.Github, "https://github.com", githost.Github.base),
+                 (githost.Github, "https://gh.corp", "https://gh.corp/api/v3"),
+                 (githost.Gitlab, "https://gitlab.com", githost.Gitlab.base),
+                 (githost.Gitlab, "http://git.corp:8080",
+                  "http://git.corp:8080/api/v4"),
+                 (githost.Forgejo, "https://localhost", githost.Forgejo.base),
+                 (githost.Forgejo, "http://poweredge.lan:3000",
+                  "http://poweredge.lan:3000/api/v1"),
+                 (githost.Bitbucket, "https://bitbucket.org", githost.Bitbucket.base),
+                 (githost.Bitbucket, "https://bb.corp", githost.Bitbucket.base)]
+        for service, web_root, base in cases:
+            self.assertEqual(service.base_for(web_root), base, (service.name, web_root))
+
+
+class RemoteWebRootTest(unittest.TestCase):
+    """Check the web server derived from a git remote url."""
+
+    def test_web_roots(self):
+        cases = {"http://poweredge.lan:3000/a/b.git": "http://poweredge.lan:3000",
+                 "https://u@git.corp/a/b.git": "https://git.corp",
+                 "ssh://git@git.corp:2222/a/b.git": "https://git.corp",
+                 "git@git.corp:a/b.git": "https://git.corp"}
+        for url, web_root in cases.items():
+            self.assertEqual(githost.remote_web_root(url), web_root, url)
 
 
 class GuessRemoteTest(unittest.TestCase):
