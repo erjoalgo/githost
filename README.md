@@ -21,11 +21,11 @@ the remote's). Otherwise its host is matched against each service's default
 (github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing
 that, a service whose name the remote's name or url contains
 (`forgejo-poweredge`, `https://forgejo.example.com/...`).
-A remote elsewhere than the service's default host is taken to be a self-hosted
-instance, and its API base is derived from the remote: its scheme, host and
-port, or https on its host for an ssh remote, plus the service's API path
-(`/api/v1` forgejo, `/api/v4` gitlab, `/api/v3` GitHub Enterprise). `-b`
-overrides it, e.g. when the web server's port isn't the remote's.
+The API base comes from the remote's host: e.g. `https://HOST/api/v1` for
+forgejo (the default instance on localhost), `https://HOST/api/v4` for gitlab,
+`https://HOST/api/v3` for GitHub Enterprise (api.github.com for github.com);
+bitbucket always uses its cloud API. `-b` overrides it, e.g. for an instance
+on another port or over http.
 
 Use github's API to list the existing repositories in JSON format:
 
