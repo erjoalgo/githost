@@ -183,5 +183,44 @@ class MainAutoTest(unittest.TestCase):
         self.assertIn("no git remote", err.getvalue())
 
 
+
+class NamedServiceBaseTest(unittest.TestCase):
+    """Check a named service's repo commands take the base from its remote."""
+
+    def base(self, remotes, argv=(), ls_pr_argv=()):
+        """Returns the base gfj ls-pr uses with these {name: url} remotes."""
+        with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
+             mock.patch.object(githost.Forgejo, "pr_list", autospec=True) as pr_list:
+            githost.main(["-a", os.devnull, "-u", "alice", *argv, "ls-pr",
+                          *ls_pr_argv], service=githost.Forgejo)
+        return pr_list.call_args.args[0].base
+
+    def test_service_remote_elsewhere_gets_its_base(self):
+        self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git",
+                                    "origin": "git@github.com:a/b.git"}),
+                         "https://poweredge.lan/api/v1")
+
+    def test_remote_on_another_service_keeps_the_default(self):
+        self.assertEqual(self.base({"origin": "git@github.com:a/b.git"}),
+                         githost.Forgejo.base)
+
+    def test_unguessable_remote_keeps_the_default(self):
+        self.assertEqual(self.base({"origin": "git@git.example.com:a/b.git"}),
+                         githost.Forgejo.base)
+
+    def test_given_remote_is_used(self):
+        self.assertEqual(self.base({"forgejo": "git@localhost:a/b.git",
+                                    "forgejo-pe": "git@pe.lan:a/b.git"},
+                                   ls_pr_argv=["-R", "forgejo-pe"]),
+                         "https://pe.lan/api/v1")
+
+    def test_base_url_still_overrides(self):
+        self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git"},
+                                   ["-b", "http://poweredge.lan:3000/api/v1"]),
+                         "http://poweredge.lan:3000/api/v1")
+
+    def test_outside_a_repo_keeps_the_default(self):
+        self.assertEqual(self.base({}), githost.Forgejo.base)
+
 if __name__ == "__main__":
     unittest.main()

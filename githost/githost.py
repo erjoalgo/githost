@@ -1153,6 +1153,25 @@ def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
                 return SERVICES[entry["app"]].name
     return None
 
+def remote_base(service: Type[Service], remote: Optional[str],
+                authinfo: Optional[str]) -> Optional[str]:
+    """Returns the service's API base at a git remote's host, or None.
+
+    The remote defaults to the one named after the service, else origin, as
+    the commands' own -R does. None unless guess_host_type agrees the remote
+    is on this service, so e.g. gfj in a repo whose origin is on github.com
+    keeps forgejo's default base."""
+    try:
+        if not remote:
+            remote = service.name if service.name in git("remote").split() else "origin"
+        url = git("remote", "get-url", remote)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    host, _ = parse_remote_url(url)
+    if not host or guess_host_type(remote, url, authinfo) != service.name:
+        return None
+    return service.base_for(host)
+
 def guess_remote(remote: Optional[str]) -> str:
     """Returns the remote githost auto guesses the service from.
 
@@ -1411,12 +1430,13 @@ def main(argv: Optional[List[str]] = None,
             parser.error(f"auto: can't tell the service of remote {remote} ({url}); "
                          "name it instead")
         args.service = guessed
-        host, _ = parse_remote_url(url)
-        if not args.base_url and host:
-            args.base_url = SERVICES[guessed].base_for(host)
         # so the command reads the repo from the remote the guess came from
         if "remote" in vars(args) and not args.remote:
             args.remote = remote
+        if not args.base_url:
+            args.base_url = remote_base(SERVICES[guessed], remote, args.authinfo)
+    elif not args.base_url and "remote" in vars(args):
+        args.base_url = remote_base(SERVICES[args.service], args.remote, args.authinfo)
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:

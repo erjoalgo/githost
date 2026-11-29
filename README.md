@@ -21,7 +21,9 @@ the remote's). Otherwise its host is matched against each service's default
 (github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing
 that, a service whose name the remote's name or url contains
 (`forgejo-poweredge`, `https://forgejo.example.com/...`).
-The API base comes from the remote's host: e.g. `https://HOST/api/v1` for
+With auto, and with a named service's commands that act on a repo (those with
+`-R`) when its remote is guessed to be on that service, the API base comes
+from the remote's host: e.g. `https://HOST/api/v1` for
 forgejo (the default instance on localhost), `https://HOST/api/v4` for gitlab,
 `https://HOST/api/v3` for GitHub Enterprise (api.github.com for github.com);
 bitbucket always uses its cloud API. `-b` overrides it, e.g. for an instance
