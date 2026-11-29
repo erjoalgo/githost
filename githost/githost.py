@@ -124,7 +124,7 @@ class Service:
     display_name: str
     base: str
     # the API's path on a self-hosted instance, or None if there's none
-    self_hosted_api_path: Optional[str] = None
+    api_path: Optional[str] = None
 
     def __init__(self, auth: Auth) -> None:
         self.auth = auth
@@ -328,7 +328,7 @@ class Github(Service):
     alias = "gh"
     base = "https://api.github.com"
     # GitHub Enterprise
-    self_hosted_api_path = "/api/v3"
+    api_path = "/api/v3"
 
     TOKEN_URL = "https://github.com/settings/tokens"
     FINE_GRAINED_TOKEN_URL = "https://github.com/settings/personal-access-tokens"
@@ -496,7 +496,7 @@ class Gitlab(Service):
     display_name = "GitLab"
     alias = "gl"
     base = "https://gitlab.com/api/v4"
-    self_hosted_api_path = "/api/v4"
+    api_path = "/api/v4"
 
     def token_url(self) -> str:
         """Returns the url where a personal access token can be created."""
@@ -646,7 +646,7 @@ class Forgejo(Service):
     display_name = "Forgejo"
     alias = "fj"
     base = "http://localhost:3123/api/v1"
-    self_hosted_api_path = "/api/v1"
+    api_path = "/api/v1"
 
     def web_url(self) -> str:
         """Returns the instance's web root, e.g. http://localhost:3123."""
@@ -1137,14 +1137,13 @@ def guess_base(service: Type[Service], url: str) -> Optional[str]:
     http(s) remotes keep their scheme and port; ssh remotes map to https on
     the same host, since their port is the ssh one."""
     host, _ = parse_remote_url(url)
-    if (not host or not service.self_hosted_api_path
-            or on_default_host(service, host)):
+    if not host or not service.api_path or on_default_host(service, host):
         return None
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme in ("http", "https"):
         netloc = parsed.netloc.rsplit("@", 1)[-1]
-        return f"{parsed.scheme}://{netloc}{service.self_hosted_api_path}"
-    return f"https://{host}{service.self_hosted_api_path}"
+        return f"{parsed.scheme}://{netloc}{service.api_path}"
+    return f"https://{host}{service.api_path}"
 
 def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
     """Returns the service an authinfo line for the url's host and port is
