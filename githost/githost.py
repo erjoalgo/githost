@@ -1450,10 +1450,9 @@ def main(argv: Optional[List[str]] = None,
         args.service = guessed
         # so the command reads the repo from the remote the guess came from
         args.remote = remote
-        if not args.base_url:
-            args.base_url = remote_base(SERVICES[guessed], remote, args.authinfo)
-    elif not args.base_url and "remote" in vars(args):
-        args.base_url = remote_base(SERVICES[args.service], args.remote, args.authinfo)
+    if not args.base_url:
+        args.base_url = remote_base(SERVICES[args.service],
+                                    getattr(args, "remote", None), args.authinfo)
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:

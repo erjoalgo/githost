@@ -199,7 +199,7 @@ class MainAutoTest(unittest.TestCase):
 
 
 class NamedServiceBaseTest(unittest.TestCase):
-    """Check a named service's repo commands take the base from its remote."""
+    """Check a named service's commands take the base from its remote."""
 
     def base(self, remotes, argv=(), ls_pr_argv=()):
         """Returns the base gfj ls-pr uses with these {name: url} remotes."""
@@ -232,6 +232,16 @@ class NamedServiceBaseTest(unittest.TestCase):
         self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git"},
                                    ["-b", "http://poweredge.lan:3000/api/v1"]),
                          "http://poweredge.lan:3000/api/v1")
+
+    def test_command_without_remote_option_uses_it_too(self):
+        remotes = {"forgejo": "git@poweredge.lan:a/b.git"}
+        with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
+             mock.patch.object(githost.Forgejo, "list_repos",
+                               autospec=True) as list_repos:
+            githost.main(["-a", os.devnull, "-u", "alice", "ls-repo"],
+                         service=githost.Forgejo)
+        self.assertEqual(list_repos.call_args.args[0].base,
+                         "https://poweredge.lan/api/v1")
 
     def test_outside_a_repo_keeps_the_default(self):
         self.assertEqual(self.base({}), githost.Forgejo.base)
