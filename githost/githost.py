@@ -561,7 +561,8 @@ class Gitlab(Service):
         if host != self.api_host():
             raise GithostError(
                 f"remote {remote} is on {host}, not {self.api_host()}: "
-                "pick a gitlab remote with -R, or pass -b for a self-hosted gitlab")
+                "pick a gitlab remote with -R, tag its authinfo line with "
+                "\"app gitlab\", or pass -b")
         return urllib.parse.quote(path, safe="")
 
     def get_all(self, url: str, params: Optional[Dict[str, Any]] = None) -> List[Any]:
@@ -651,7 +652,8 @@ class Gitlab(Service):
 class Forgejo(Service):
     """Manage the interaction with a Forgejo instance.
 
-    Defaults to a private instance on localhost; pass -b for another one."""
+    Defaults to a private instance on localhost, or the instance the repo's
+    forgejo remote is on (see remote_base); -b overrides both."""
     name = "forgejo"
     display_name = "Forgejo"
     alias = "fj"
@@ -784,7 +786,8 @@ class Forgejo(Service):
         if host != self.api_host():
             raise GithostError(
                 f"remote {remote} is on {host}, not {self.api_host()}: "
-                "pick a forgejo remote with -R, or pass -b for another instance")
+                "pick a forgejo remote with -R, tag its authinfo line with "
+                "\"app forgejo\", or pass -b")
         return path
 
     def pr_list(self, remote: Optional[str] = None, state: str = "open",
@@ -1234,7 +1237,8 @@ def main(argv: Optional[List[str]] = None,
                         "else the first authinfo line for the host)")
     parser.add_argument("-b", "--base-url",
                         help="API base url, e.g. https://gitlab.example.com/api/v4 "
-                        "for a self-hosted gitlab")
+                        "(default: derived from the repo's remote for that "
+                        "service, else the service's default)")
     parser.add_argument("-f", "--fingerprints",
                         help="display fingerprints of the selected service")
     parser.add_argument("-v", "--verbose", action="store_true")

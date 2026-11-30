@@ -100,8 +100,9 @@ opened in `$EDITOR` to become the title (first line) and description, unless
 
 ## Forgejo
 
-The forgejo service defaults to a private instance at `http://localhost:3123`;
-pass `-b https://forgejo.example.com/api/v1` for another one. It authenticates
+The forgejo service defaults to a private instance at `http://localhost:3123`.
+Inside a repo whose forgejo remote is elsewhere, it uses that instance (see
+`auto` above); otherwise pass `-b https://forgejo.example.com/api/v1`. It authenticates
 with an access token (Settings → Applications), stored in `~/.authinfo` under
 the API host, e.g. `machine localhost login alice password <token> app forgejo`
 (githost adds the `app` tag when it saves a token).
