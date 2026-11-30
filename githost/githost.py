@@ -1449,8 +1449,7 @@ def main(argv: Optional[List[str]] = None,
                          "name it instead")
         args.service = guessed
         # so the command reads the repo from the remote the guess came from
-        if "remote" in vars(args) and not args.remote:
-            args.remote = remote
+        args.remote = remote
         if not args.base_url:
             args.base_url = remote_base(SERVICES[guessed], remote, args.authinfo)
     elif not args.base_url and "remote" in vars(args):
