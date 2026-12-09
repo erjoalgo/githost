@@ -3,6 +3,7 @@
 import io
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -13,8 +14,14 @@ from githost import githost
 def fake_git(remotes, branch_remote=None):
     """Returns a stand-in for githost.git in a repo with these {name: url} remotes.
 
-    With branch_remote, the current branch (main) is configured with that remote."""
-    def git(*args):
+    With branch_remote, the current branch (main) is configured with that remote.
+    With remotes None, every command fails, as git does outside a repo."""
+    def git(*args, probe=False):
+        del probe
+        if remotes is None:
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        if args == ("rev-parse", "--git-dir"):
+            return ".git"
         if args == ("remote",):
             return "\n".join(remotes)
         if args[:2] == ("remote", "get-url") and args[2] in remotes:
@@ -235,7 +242,7 @@ class MainAutoTest(unittest.TestCase):
     def test_outside_a_repo_exits(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
              self.assertRaises(SystemExit):
-            self.run_main({}, ["-u", "alice", "auto", "ls-pr"])
+            self.run_main(None, ["-u", "alice", "auto", "ls-pr"])
         self.assertIn("no git remote", err.getvalue())
 
 
@@ -307,7 +314,35 @@ class NamedServiceBaseTest(unittest.TestCase):
                          "https://poweredge.lan/api/v1")
 
     def test_outside_a_repo_keeps_the_default(self):
-        self.assertEqual(self.base({}), githost.Forgejo.base)
+        self.assertEqual(self.base(None), githost.Forgejo.base)
+
+    def test_without_the_remote_keeps_the_default(self):
+        self.assertEqual(self.base({"mirror": "git@pe.lan:a/b.git"}),
+                         githost.Forgejo.base)
+
+
+class RemoteBaseStderrTest(unittest.TestCase):
+    """Check deriving the base with real git prints nothing when there's none."""
+
+    def stderr(self, init):
+        """Returns remote_base's stderr in a temporary directory, a repo if init."""
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=tmpdir.name)
+        if init:
+            subprocess.run(["git", "init", "-q"], cwd=tmpdir.name, env=env,
+                           check=True)
+        code = ("from githost import githost; "
+                "assert githost.remote_base(githost.Forgejo, None, None) is None")
+        proc = subprocess.run([sys.executable, "-c", code], cwd=tmpdir.name,
+                              env=env, capture_output=True, text=True, check=True)
+        return proc.stderr
+
+    def test_outside_a_repo(self):
+        self.assertEqual(self.stderr(init=False), "")
+
+    def test_repo_without_origin(self):
+        self.assertEqual(self.stderr(init=True), "")
 
 if __name__ == "__main__":
     unittest.main()

@@ -67,9 +67,13 @@ def read_choice(choices: Sequence[str], prompt: str = "select: ") -> str:
         except Exception:
             pass
 
-def git(*args: str) -> str:
-    """Run a git command and return its stripped output."""
-    return subprocess.check_output(["git", *args], text=True).strip()
+def git(*args: str, probe: bool = False) -> str:
+    """Run a git command and return its stripped output.
+
+    With probe, failing is an expected answer, e.g. outside a repo, so git's
+    stderr goes into the CalledProcessError instead of the terminal."""
+    return subprocess.check_output(["git", *args], text=True,
+                                   stderr=subprocess.PIPE if probe else None).strip()
 
 def local_branch_exists(name: str) -> bool:
     """Whether the current git repo has a local branch with this name."""
@@ -1199,8 +1203,16 @@ def remote_base(service: Type[Service], remote: Optional[str],
     the service: guess_host_type's weaker evidence would send e.g. ggh to
     https://github-work/api/v3 for an ssh host alias github-work."""
     try:
+        # outside a repo, so not git's "fatal: not a git repository" on every run
+        git("rev-parse", "--git-dir", probe=True)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    try:
         if not remote:
             remote = default_remote([service.name])
+        # default_remote's origin may not exist; not git's "No such remote"
+        if remote not in git("remote").split():
+            return None
         url = git("remote", "get-url", remote)
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None
