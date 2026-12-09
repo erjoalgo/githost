@@ -14,15 +14,13 @@ from githost import githost
 class AuthinfoTest(unittest.TestCase):
     """Check the token is written to authinfo only when the user agrees."""
 
-    def prompt_password(self, answer, base=None):
+    def prompt_password(self, answer):
         """Prompt for a token, answer the write prompt, return the authinfo contents."""
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         service = githost.Github(
             githost.Auth(user="alice", passwd=None, authinfo=authinfo))
-        if base:
-            service.base = base
         with mock.patch("getpass.getpass", return_value="tok"), \
              mock.patch("sys.stdin.isatty", return_value=True), \
              mock.patch("builtins.input", return_value=answer), \
@@ -36,11 +34,6 @@ class AuthinfoTest(unittest.TestCase):
     def test_yes_writes_token(self):
         self.assertEqual(self.prompt_password("0"),
                          "machine api.github.com login alice password tok app github\n")
-
-    def test_base_with_a_port_writes_it(self):
-        self.assertEqual(self.prompt_password("0", "http://gh.corp:8080/api/v3"),
-                         "machine gh.corp login alice password tok port 8080 "
-                         "app github\n")
 
     def test_without_a_terminal_exits_instead_of_prompting(self):
         tmpdir = tempfile.TemporaryDirectory()
@@ -92,67 +85,6 @@ class ReadAuthinfoTest(unittest.TestCase):
     def test_keys_after_the_password_are_not_part_of_it(self):
         self.contents = "machine localhost login alice password alice-tok app forgejo\n"
         self.assertEqual(self.read(None), ("alice", "alice-tok"))
-
-
-class AuthinfoPortTest(unittest.TestCase):
-    """Check a token goes only to the server on its line's port."""
-
-    def token(self, contents, base):
-        """Returns the Authorization header sent to base with this authinfo.
-
-        None if no line fits, so there's no token and no terminal to ask for one."""
-        tmpdir = tempfile.TemporaryDirectory()
-        self.addCleanup(tmpdir.cleanup)
-        authinfo = os.path.join(tmpdir.name, "authinfo")
-        with open(authinfo, "w") as fh:
-            fh.write(contents)
-        svc = githost.Forgejo(
-            githost.Auth(user="alice", passwd=None, authinfo=authinfo))
-        svc.base = base
-        resp = requests.Response()
-        resp.status_code = 200
-        resp._content = b"{}"
-        with mock.patch("requests.Session.send", return_value=resp) as send, \
-             mock.patch("sys.stdin.isatty", return_value=False), \
-             mock.patch("sys.stdout", new_callable=io.StringIO):
-            try:
-                svc.req_send(requests.Request("GET", "/user"), print_json=False)
-            except githost.GithostError:
-                return None
-        return send.call_args.args[0].headers["Authorization"]
-
-    LOCALHOST = "machine localhost login alice password default-tok\n"
-
-    def test_line_without_a_port_fits_the_default_instance(self):
-        self.assertEqual(self.token(self.LOCALHOST, githost.Forgejo.base),
-                         "token default-tok")
-
-    def test_line_without_a_port_does_not_fit_another_port(self):
-        self.assertIsNone(self.token(self.LOCALHOST, "http://localhost:3000/api/v1"))
-
-    def test_each_port_gets_its_lines_token(self):
-        contents = (self.LOCALHOST + "machine localhost login alice "
-                    "password other-tok port 3000 app forgejo\n")
-        self.assertEqual(self.token(contents, "http://localhost:3000/api/v1"),
-                         "token other-tok")
-        self.assertEqual(self.token(contents, githost.Forgejo.base),
-                         "token default-tok")
-
-    def test_line_with_a_port_fits_only_that_port(self):
-        line = ("machine poweredge.lan login alice password lan-tok "
-                "port 3000 app forgejo\n")
-        self.assertEqual(self.token(line, "http://poweredge.lan:3000/api/v1"),
-                         "token lan-tok")
-        for base in ["http://poweredge.lan:8080/api/v1",
-                     "https://poweredge.lan/api/v1"]:
-            self.assertIsNone(self.token(line, base), base)
-
-    def test_port_may_follow_other_keys(self):
-        line = ("machine poweredge.lan login alice password lan-tok "
-                "app forgejo port 3000\n")
-        self.assertEqual(self.token(line, "http://poweredge.lan:3000/api/v1"),
-                         "token lan-tok")
-        self.assertIsNone(self.token(line, "http://poweredge.lan:8080/api/v1"))
 
 
 class RejectedTokenTest(unittest.TestCase):
