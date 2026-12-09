@@ -157,10 +157,9 @@ class Service:
                 return None
             for line in lines:
                 m = pat.match(line)
-                # keys like port and app may follow the password in any order
-                rest = line[m.end():].split() if m else []
-                if m and self.authinfo_port_fits(dict(zip(rest[0::2], rest[1::2]))
-                                                 .get("port")):
+                words = line.split()
+                port = dict(zip(words[0::2], words[1::2])).get("port")
+                if m and self.authinfo_port_fits(port):
                     auth.user = m.group(1)
                     auth.passwd = m.group(2)
                     print(f"found {machine} password in {authinfo}")
