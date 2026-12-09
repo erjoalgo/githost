@@ -19,8 +19,8 @@ bitbucket.org, localhost for forgejo), else a service name in its url.
 
 The API base then comes from that remote's web server, e.g.
 `http://forgejo:3123/api/v1` for a remote `http://forgejo:3123/x/y.git` (https
-for ssh remotes). Named services (`gfj`, `ggl`, ...) do so only for a remote
-named after them. `-b` overrides it.
+for ssh remotes). Named services (`gfj`, `ggl`, ...) do the same when the
+remote is guessed to be on them. `-b` overrides it.
 
 Use github's API to list the existing repositories in JSON format:
 

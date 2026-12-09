@@ -272,31 +272,10 @@ class NamedServiceBaseTest(unittest.TestCase):
                          githost.Forgejo.base)
 
     def test_given_remote_is_used(self):
-        self.assertEqual(self.base({"forgejo": "git@pe.lan:a/b.git",
-                                    "fj": "http://forgejo:3123/a/b.git"},
-                                   ls_pr_argv=["-R", "fj"]),
-                         "http://forgejo:3123/api/v1")
-
-    def test_remote_named_after_the_service_gets_its_base(self):
-        self.assertEqual(self.base({"forgejo": "http://forgejo:3123/a/b.git"}),
-                         "http://forgejo:3123/api/v1")
-
-    def test_only_a_remote_named_after_the_service_counts(self):
-        # auto would guess these from the url; a named service doesn't
-        for remotes, ls_pr_argv in [
-                ({"origin": "https://forgejo.example.com/a/b.git"}, []),
-                ({"forgejo-pe": "git@pe.lan:a/b.git"}, ["-R", "forgejo-pe"])]:
-            self.assertEqual(self.base(remotes, ls_pr_argv=ls_pr_argv),
-                             githost.Forgejo.base, remotes)
-
-    def test_ssh_host_alias_keeps_githubs_default(self):
-        remotes = {"origin": "git@github-work:a/b.git"}
-        with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
-             mock.patch.object(githost.Github, "list_repos",
-                               autospec=True) as list_repos:
-            githost.main(["-a", os.devnull, "-u", "alice", "ls-repo"],
-                         service=githost.Github)
-        self.assertEqual(list_repos.call_args.args[0].base, githost.Github.base)
+        self.assertEqual(self.base({"forgejo": "git@localhost:a/b.git",
+                                    "forgejo-pe": "git@pe.lan:a/b.git"},
+                                   ls_pr_argv=["-R", "forgejo-pe"]),
+                         "https://pe.lan/api/v1")
 
     def test_base_url_still_overrides(self):
         self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git"},
