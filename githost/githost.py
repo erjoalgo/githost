@@ -174,7 +174,10 @@ class Service:
         user, passwd=self.user(), self.password()
         assert authinfo
         machine = self.api_host()
-        with open(authinfo, "a") as fh:
+        # A new file is private (0600), like the token it holds; an existing
+        # one keeps its mode.
+        fd = os.open(authinfo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a") as fh:
             print(f"machine {machine} login {user} password {passwd} app {self.name}",
                   file = fh)
 
