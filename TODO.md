@@ -1,0 +1,1 @@
+- Split githost/githost.py into one module per service, plus shared code and the CLI.

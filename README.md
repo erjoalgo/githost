@@ -11,25 +11,16 @@ Each service also has a two-letter alias: `gh` (github), `gl` (gitlab),
 command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 `ggl ls-mr`.
 
-Inside a repo, `auto` guesses the service from a git remote, e.g.
-`githost auto ls-pr`. The remote is `-R`, else the first one named after a
-service (`forgejo`, `gitlab`, ...), else the current branch's remote
-(`branch.NAME.remote`), else `origin`, else the only one. A remote
-named after a service is that service, else the one its authinfo line is
-tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
-forgejo` (`port` and `app` go after the password; a line with a port must have
-the remote's). Otherwise its host is matched against each service's default
-(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing
-that, a service whose name the remote's name or url contains
-(`forgejo-poweredge`, `https://forgejo.example.com/...`).
-Inside a repo, when the remote (`-R`, else the one named after the service,
-else the current branch's, else `origin`) is guessed to be on the service, the API base comes from the
-remote's web server: an http(s) remote's scheme, host and port, or https on
-the host of an ssh remote. Then e.g. `ROOT/api/v1` for forgejo (the
-default instance on localhost), `ROOT/api/v4` for gitlab, `ROOT/api/v3` for
-GitHub Enterprise (api.github.com for github.com); bitbucket always uses its
-cloud API. `-b` overrides it, e.g. for an ssh remote whose web server isn't
-https on the same host.
+Inside a repo, `auto` guesses the service from a git remote (`-R`, else one
+named after a service, else the current branch's, else `origin`), e.g.
+`githost auto ls-pr`: by the remote's name (`forgejo`, `fj`, ...), else the
+`app` tag on its authinfo line, else its host (github.com, gitlab.com,
+bitbucket.org, localhost for forgejo), else a service name in its url.
+
+The API base then comes from that remote's web server, e.g.
+`http://forgejo:3123/api/v1` for a remote `http://forgejo:3123/x/y.git` (https
+for ssh remotes). Named services (`gfj`, `ggl`, ...) do the same when the
+remote is guessed to be on them. `-b` overrides it.
 
 Use github's API to list the existing repositories in JSON format:
 
@@ -101,12 +92,10 @@ opened in `$EDITOR` to become the title (first line) and description, unless
 
 ## Forgejo
 
-The forgejo service defaults to a private instance at `http://localhost:3123`.
-Inside a repo whose forgejo remote is elsewhere, it uses that instance (see
-`auto` above); otherwise pass `-b https://forgejo.example.com/api/v1`. It authenticates
-with an access token (Settings → Applications), stored in `~/.authinfo` under
-the API host, e.g. `machine localhost login alice password <token> app forgejo`
-(githost adds the `app` tag when it saves a token).
+The forgejo service defaults to `http://localhost:3123`; in a repo whose
+`forgejo` remote is elsewhere it uses that instance, otherwise pass `-b`. It
+authenticates with an access token (Settings → Applications) in `~/.authinfo`,
+e.g. `machine localhost login alice password <token> app forgejo`.
 With several logins for one host, `-u` picks the line; it defaults to
 `$GITHOST_USER`, else the first line for the host. E.g. to have your shells act
 as you while an agent uses its own account, put your line first and set
