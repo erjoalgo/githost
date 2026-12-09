@@ -1188,13 +1188,16 @@ def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
     return None
 
 def remote_base(service: Type[Service], remote: Optional[str],
-                authinfo: Optional[str]) -> Optional[str]:
+                authinfo: Optional[str], named_only: bool = False) -> Optional[str]:
     """Returns the service's API base at a git remote's web server, or None.
 
     The remote defaults to the one named after the service, else the current
     branch's, else origin, as the commands' own -R does. None unless
     guess_host_type agrees the remote is on this service, so e.g. gfj in a
-    repo whose origin is on github.com keeps forgejo's default base."""
+    repo whose origin is on github.com keeps forgejo's default base. With
+    named_only, as for a named service, None unless the remote is named after
+    the service: guess_host_type's weaker evidence would send e.g. ggh to
+    https://github-work/api/v3 for an ssh host alias github-work."""
     try:
         if not remote:
             remote = default_remote([service.name])
@@ -1202,7 +1205,9 @@ def remote_base(service: Type[Service], remote: Optional[str],
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None
     host, _ = parse_remote_url(url)
-    if not host or guess_host_type(remote, url, authinfo) != service.name:
+    on_service = (remote in (service.name, service.alias) if named_only
+                  else guess_host_type(remote, url, authinfo) == service.name)
+    if not host or not on_service:
         return None
     return service.base_for(remote_web_root(url))
 
@@ -1488,6 +1493,7 @@ def main(argv: Optional[List[str]] = None,
         requests_log.setLevel(logging.DEBUG)
         requests_log.propagate = True
 
+    named = args.service != "auto"
     if args.service == "auto":
         try:
             remote = guess_remote(getattr(args, "remote", None))
@@ -1504,7 +1510,8 @@ def main(argv: Optional[List[str]] = None,
         args.remote = remote
     if not args.base_url:
         args.base_url = remote_base(SERVICES[args.service],
-                                    getattr(args, "remote", None), args.authinfo)
+                                    getattr(args, "remote", None), args.authinfo,
+                                    named_only=named)
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:

@@ -23,13 +23,16 @@ the remote's). Otherwise its host is matched against each service's default
 that, a service whose name the remote's name or url contains
 (`forgejo-poweredge`, `https://forgejo.example.com/...`).
 Inside a repo, when the remote (`-R`, else the one named after the service,
-else the current branch's, else `origin`) is guessed to be on the service, the API base comes from the
-remote's web server: an http(s) remote's scheme, host and port, or https on
-the host of an ssh remote. Then e.g. `ROOT/api/v1` for forgejo (the
-default instance on localhost), `ROOT/api/v4` for gitlab, `ROOT/api/v3` for
-GitHub Enterprise (api.github.com for github.com); bitbucket always uses its
-cloud API. `-b` overrides it, e.g. for an ssh remote whose web server isn't
-https on the same host.
+else the current branch's, else `origin`) is on the service, the API base comes
+from the remote's web server: an http(s) remote's scheme, host and port, or
+https on the host of an ssh remote. With `auto` that's when the remote is
+guessed to be on it; with a named service, e.g. `gfj`, only when the remote is
+named after it (`forgejo` or `fj`), since a guess from the url can be wrong,
+e.g. for an ssh host alias like `github-work`. Then e.g. `ROOT/api/v1` for
+forgejo (the default instance on localhost), `ROOT/api/v4` for gitlab,
+`ROOT/api/v3` for GitHub Enterprise (api.github.com for github.com); bitbucket
+always uses its cloud API. `-b` overrides it, e.g. for an ssh remote whose web
+server isn't https on the same host.
 
 Use github's API to list the existing repositories in JSON format:
 
@@ -102,11 +105,12 @@ opened in `$EDITOR` to become the title (first line) and description, unless
 ## Forgejo
 
 The forgejo service defaults to a private instance at `http://localhost:3123`.
-Inside a repo whose forgejo remote is elsewhere, it uses that instance (see
-`auto` above); otherwise pass `-b https://forgejo.example.com/api/v1`. It authenticates
-with an access token (Settings → Applications), stored in `~/.authinfo` under
-the API host, e.g. `machine localhost login alice password <token> app forgejo`
-(githost adds the `app` tag when it saves a token).
+Inside a repo whose `forgejo` remote (or `-R fj`) is elsewhere, it uses that
+instance (see above); otherwise pass `-b https://forgejo.example.com/api/v1`.
+It authenticates with an access token (Settings → Applications), stored in
+`~/.authinfo` under the API host, e.g.
+`machine localhost login alice password <token> app forgejo` (githost adds the
+`app` tag when it saves a token).
 With several logins for one host, `-u` picks the line; it defaults to
 `$GITHOST_USER`, else the first line for the host. E.g. to have your shells act
 as you while an agent uses its own account, put your line first and set
