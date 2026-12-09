@@ -14,13 +14,15 @@ from githost import githost
 class AuthinfoTest(unittest.TestCase):
     """Check the token is written to authinfo only when the user agrees."""
 
-    def prompt_password(self, answer):
+    def prompt_password(self, answer, base=None):
         """Prompt for a token, answer the write prompt, return the authinfo contents."""
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         authinfo = os.path.join(tmpdir.name, "authinfo")
         service = githost.Github(
             githost.Auth(user="alice", passwd=None, authinfo=authinfo))
+        if base:
+            service.base = base
         with mock.patch("getpass.getpass", return_value="tok"), \
              mock.patch("sys.stdin.isatty", return_value=True), \
              mock.patch("builtins.input", return_value=answer), \
@@ -34,6 +36,11 @@ class AuthinfoTest(unittest.TestCase):
     def test_yes_writes_token(self):
         self.assertEqual(self.prompt_password("0"),
                          "machine api.github.com login alice password tok app github\n")
+
+    def test_base_with_a_port_writes_it(self):
+        self.assertEqual(self.prompt_password("0", "http://gh.corp:8080/api/v3"),
+                         "machine gh.corp login alice password tok port 8080 "
+                         "app github\n")
 
     def test_without_a_terminal_exits_instead_of_prompting(self):
         tmpdir = tempfile.TemporaryDirectory()

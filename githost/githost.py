@@ -170,9 +170,11 @@ class Service:
         user, passwd=self.user(), self.password()
         assert authinfo
         machine = self.api_host()
+        port = urllib.parse.urlparse(self.base).port
+        port_key = f" port {port}" if port else ""
         with open(authinfo, "a") as fh:
-            print(f"machine {machine} login {user} password {passwd} app {self.name}",
-                  file = fh)
+            print(f"machine {machine} login {user} password {passwd}{port_key} "
+                  f"app {self.name}", file = fh)
 
     def user(self, prompt: str = "enter username: ") -> str:
         """Read or prompt for the service username."""
