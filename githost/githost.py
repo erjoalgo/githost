@@ -662,7 +662,12 @@ class Forgejo(Service):
 
     @classmethod
     def base_for(cls, web_root: str) -> str:
-        is_default = urllib.parse.urlparse(web_root).hostname == "localhost"
+        # The default instance's host, on its port or none (an ssh remote's
+        # guessed https root): another instance on localhost, e.g.
+        # http://localhost:3000, gets its own base.
+        root, default = urllib.parse.urlparse(web_root), urllib.parse.urlparse(cls.base)
+        is_default = (root.hostname == default.hostname
+                      and root.port in (None, default.port))
         return cls.base if is_default else f"{web_root}/api/v1"
 
     def web_url(self) -> str:
