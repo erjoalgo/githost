@@ -13,15 +13,23 @@ command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 
 Inside a repo, `auto` guesses the service from a git remote, e.g.
 `githost auto ls-pr`. The remote is `-R`, else the first one named after a
-service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
+service (`forgejo`, `gitlab`, ...), else the current branch's remote
+(`branch.NAME.remote`), else `origin`, else the only one. A remote
 named after a service is that service, else the one its authinfo line is
 tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
 forgejo` (`port` and `app` go after the password; a line with a port must have
 the remote's). Otherwise its host is matched against each service's default
-(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing that, a service whose name the remote's name
-or url contains (`forgejo-poweredge`, `https://forgejo.example.com/...`).
-Everything else works as when you name the service, so a self-hosted instance
-elsewhere still needs `-b`.
+(github.com, gitlab.com, bitbucket.org, and localhost for forgejo); failing
+that, a service whose name the remote's name or url contains
+(`forgejo-poweredge`, `https://forgejo.example.com/...`).
+Inside a repo, when the remote (`-R`, else the one named after the service,
+else the current branch's, else `origin`) is guessed to be on the service, the API base comes from the
+remote's web server: an http(s) remote's scheme, host and port, or https on
+the host of an ssh remote. Then e.g. `ROOT/api/v1` for forgejo (the
+default instance on localhost), `ROOT/api/v4` for gitlab, `ROOT/api/v3` for
+GitHub Enterprise (api.github.com for github.com); bitbucket always uses its
+cloud API. `-b` overrides it, e.g. for an ssh remote whose web server isn't
+https on the same host.
 
 Use github's API to list the existing repositories in JSON format:
 
@@ -84,7 +92,7 @@ first column. Default branches and deleted branches are skipped. Columns: MR,
 state, last modified date, url, branch, title.
 
 Inside a clone of a GitLab project (the `gitlab` remote is used if present,
-otherwise `origin`; override with `-R REMOTE`):
+else the current branch's remote, else `origin`; override with `-R REMOTE`):
 
 `githost gitlab create-mr` opens a merge request from the current branch, which
 must already be pushed, into the default branch. The last commit message is
@@ -93,8 +101,9 @@ opened in `$EDITOR` to become the title (first line) and description, unless
 
 ## Forgejo
 
-The forgejo service defaults to a private instance at `http://localhost:3123`;
-pass `-b https://forgejo.example.com/api/v1` for another one. It authenticates
+The forgejo service defaults to a private instance at `http://localhost:3123`.
+Inside a repo whose forgejo remote is elsewhere, it uses that instance (see
+`auto` above); otherwise pass `-b https://forgejo.example.com/api/v1`. It authenticates
 with an access token (Settings → Applications), stored in `~/.authinfo` under
 the API host, e.g. `machine localhost login alice password <token> app forgejo`
 (githost adds the `app` tag when it saves a token).

@@ -20,8 +20,8 @@ import urllib.parse
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import (TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Type,
-                    overload)
+from typing import (TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence,
+                    Tuple, Type, overload)
 
 import requests
 
@@ -126,6 +126,12 @@ class Service:
 
     def __init__(self, auth: Auth) -> None:
         self.auth = auth
+
+    @classmethod
+    def base_for(cls, web_root: str) -> str:
+        """Returns the API base url of this service's instance at web_root,
+        e.g. https://git.corp or http://poweredge.lan:3000."""
+        return cls.base
 
     def read_authinfo(self) -> Optional[Auth]:
         """Try looking up auth details from the user's authinfo file."""
@@ -326,6 +332,11 @@ class Github(Service):
     alias = "gh"
     base = "https://api.github.com"
 
+    @classmethod
+    def base_for(cls, web_root: str) -> str:
+        is_github_enterprise = urllib.parse.urlparse(web_root).hostname != "github.com"
+        return f"{web_root}/api/v3" if is_github_enterprise else cls.base
+
     TOKEN_URL = "https://github.com/settings/tokens"
     FINE_GRAINED_TOKEN_URL = "https://github.com/settings/personal-access-tokens"
 
@@ -493,6 +504,10 @@ class Gitlab(Service):
     alias = "gl"
     base = "https://gitlab.com/api/v4"
 
+    @classmethod
+    def base_for(cls, web_root: str) -> str:
+        return f"{web_root}/api/v4"
+
     def token_url(self) -> str:
         """Returns the url where a personal access token can be created."""
         return f"https://{self.api_host()}/-/user_settings/personal_access_tokens"
@@ -539,14 +554,16 @@ class Gitlab(Service):
     def project_id(self, remote: Optional[str] = None) -> str:
         """Returns the url-encoded gitlab project path of the current repo.
 
-        Defaults to the "gitlab" remote if it exists, otherwise "origin"."""
+        Defaults to the "gitlab" remote if it exists, else the current
+        branch's remote, else "origin"."""
         if not remote:
-            remote = "gitlab" if "gitlab" in git("remote").split() else "origin"
+            remote = default_remote(["gitlab"])
         host, path = parse_remote_url(git("remote", "get-url", remote))
         if host != self.api_host():
             raise GithostError(
                 f"remote {remote} is on {host}, not {self.api_host()}: "
-                "pick a gitlab remote with -R, or pass -b for a self-hosted gitlab")
+                "pick a gitlab remote with -R, tag its authinfo line with "
+                "\"app gitlab\", or pass -b")
         return urllib.parse.quote(path, safe="")
 
     def get_all(self, url: str, params: Optional[Dict[str, Any]] = None) -> List[Any]:
@@ -636,11 +653,22 @@ class Gitlab(Service):
 class Forgejo(Service):
     """Manage the interaction with a Forgejo instance.
 
-    Defaults to a private instance on localhost; pass -b for another one."""
+    Defaults to a private instance on localhost, or the instance the repo's
+    forgejo remote is on (see remote_base); -b overrides both."""
     name = "forgejo"
     display_name = "Forgejo"
     alias = "fj"
     base = "http://localhost:3123/api/v1"
+
+    @classmethod
+    def base_for(cls, web_root: str) -> str:
+        # The default instance's host, on its port or none (an ssh remote's
+        # guessed https root): another instance on localhost, e.g.
+        # http://localhost:3000, gets its own base.
+        root, default = urllib.parse.urlparse(web_root), urllib.parse.urlparse(cls.base)
+        is_default = (root.hostname == default.hostname
+                      and root.port in (None, default.port))
+        return cls.base if is_default else f"{web_root}/api/v1"
 
     def web_url(self) -> str:
         """Returns the instance's web root, e.g. http://localhost:3123."""
@@ -757,14 +785,16 @@ class Forgejo(Service):
     def repo_path(self, remote: Optional[str] = None) -> str:
         """Returns owner/repo of the current repo on forgejo.
 
-        Defaults to the "forgejo" remote if it exists, otherwise "origin"."""
+        Defaults to the "forgejo" remote if it exists, else the current
+        branch's remote, else "origin"."""
         if not remote:
-            remote = "forgejo" if "forgejo" in git("remote").split() else "origin"
+            remote = default_remote(["forgejo"])
         host, path = parse_remote_url(git("remote", "get-url", remote))
         if host != self.api_host():
             raise GithostError(
                 f"remote {remote} is on {host}, not {self.api_host()}: "
-                "pick a forgejo remote with -R, or pass -b for another instance")
+                "pick a forgejo remote with -R, tag its authinfo line with "
+                "\"app forgejo\", or pass -b")
         return path
 
     def pr_list(self, remote: Optional[str] = None, state: str = "open",
@@ -1135,19 +1165,73 @@ def authinfo_app(authinfo: Optional[str], url: str) -> Optional[str]:
                 return SERVICES[entry["app"]].name
     return None
 
+def remote_base(service: Type[Service], remote: Optional[str],
+                authinfo: Optional[str]) -> Optional[str]:
+    """Returns the service's API base at a git remote's web server, or None.
+
+    The remote defaults to the one named after the service, else the current
+    branch's, else origin, as the commands' own -R does. None unless
+    guess_host_type agrees the remote is on this service, so e.g. gfj in a
+    repo whose origin is on github.com keeps forgejo's default base."""
+    try:
+        if not remote:
+            remote = default_remote([service.name])
+        url = git("remote", "get-url", remote)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    host, _ = parse_remote_url(url)
+    if not host or guess_host_type(remote, url, authinfo) != service.name:
+        return None
+    return service.base_for(remote_web_root(url))
+
+def remote_web_root(url: str) -> str:
+    """Returns the web server behind a git remote, e.g. http://poweredge.lan:3000.
+
+    http(s) remotes keep their scheme and port; ssh and scp-like remotes map to
+    https on the same host, since their port is the ssh one."""
+    parsed = urllib.parse.urlparse(url) if "://" in url else None
+    if parsed and parsed.scheme in ("http", "https"):
+        port = f":{parsed.port}" if parsed.port else ""
+        return f"{parsed.scheme}://{parsed.hostname}{port}"
+    host, _ = parse_remote_url(url)
+    return f"https://{host}"
+
+def branch_remote() -> Optional[str]:
+    """Returns the remote the current branch is configured with
+    (branch.NAME.remote), or None if detached, unset or "." (a local branch)."""
+    try:
+        branch = git("symbolic-ref", "--short", "-q", "HEAD")
+        remote = git("config", "--get", f"branch.{branch}.remote")
+    except subprocess.CalledProcessError:
+        return None
+    return None if remote == "." else remote
+
+def default_remote(names: Iterable[str]) -> str:
+    """Returns the remote a command acts on without -R.
+
+    The first remote with one of these names (e.g. the service's), else the
+    current branch's remote, else origin."""
+    remotes = git("remote").split()
+    named = [r for r in remotes if r in names]
+    if named:
+        return named[0]
+    branch = branch_remote()
+    if branch in remotes:
+        return branch
+    return "origin"
+
 def guess_remote(remote: Optional[str]) -> str:
     """Returns the remote githost auto guesses the service from.
 
     -R if given, else the first remote named after a service (the name the
-    commands look for), else origin, else the only remote."""
+    commands look for), else the current branch's remote, else origin, else
+    the only remote."""
     if remote:
         return remote
+    picked = default_remote(SERVICES)
     remotes = git("remote").split()
-    named = [r for r in remotes if r in SERVICES]
-    if named:
-        return named[0]
-    if "origin" in remotes or len(remotes) != 1:
-        return "origin"
+    if picked in remotes or len(remotes) != 1:
+        return picked
     return remotes[0]
 
 def main(argv: Optional[List[str]] = None,
@@ -1183,7 +1267,8 @@ def main(argv: Optional[List[str]] = None,
                         "else the first authinfo line for the host)")
     parser.add_argument("-b", "--base-url",
                         help="API base url, e.g. https://gitlab.example.com/api/v4 "
-                        "for a self-hosted gitlab")
+                        "(default: derived from the repo's remote for that "
+                        "service, else the service's default)")
     parser.add_argument("-f", "--fingerprints",
                         help="display fingerprints of the selected service")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -1227,8 +1312,8 @@ def main(argv: Optional[List[str]] = None,
                                    help="repository name")
     parser_repocreate.set_defaults(func="repo_create")
 
-    remote_help = "git remote of the project (default: gitlab, else origin)"
-    pr_remote_help = "git remote of the repo (default: forgejo, else origin)"
+    remote_help = "git remote of the project (default: gitlab, else the branch's, else origin)"
+    pr_remote_help = "git remote of the repo (default: forgejo, else the branch's, else origin)"
 
     if supports("collaborator_add"):
         parser_collabadd = subparsers.add_parser(
@@ -1394,8 +1479,10 @@ def main(argv: Optional[List[str]] = None,
                          "name it instead")
         args.service = guessed
         # so the command reads the repo from the remote the guess came from
-        if "remote" in vars(args) and not args.remote:
-            args.remote = remote
+        args.remote = remote
+    if not args.base_url:
+        args.base_url = remote_base(SERVICES[args.service],
+                                    getattr(args, "remote", None), args.authinfo)
     auth = Auth(user=args.username, authinfo=args.authinfo, passwd=None)
     service_cls = SERVICES.get(args.service)
     if not service_cls:

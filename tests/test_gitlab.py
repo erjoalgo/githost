@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import os
 import sys
 import tempfile
@@ -26,7 +27,11 @@ def fake_git(outputs):
     """Fake subprocess.check_output answering git commands from a dict."""
     def check_output(cmd, **kwargs):
         del kwargs
-        return outputs[" ".join(cmd[1:])]
+        key = " ".join(cmd[1:])
+        if key not in outputs:
+            # as git fails, e.g. for an unset config key
+            raise subprocess.CalledProcessError(1, cmd)
+        return outputs[key]
     return check_output
 
 

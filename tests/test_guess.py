@@ -10,13 +10,20 @@ from unittest import mock
 from githost import githost
 
 
-def fake_git(remotes):
-    """Returns a stand-in for githost.git in a repo with these {name: url} remotes."""
+def fake_git(remotes, branch_remote=None):
+    """Returns a stand-in for githost.git in a repo with these {name: url} remotes.
+
+    With branch_remote, the current branch (main) is configured with that remote."""
     def git(*args):
         if args == ("remote",):
             return "\n".join(remotes)
         if args[:2] == ("remote", "get-url") and args[2] in remotes:
             return remotes[args[2]]
+        if branch_remote is not None:
+            if args == ("symbolic-ref", "--short", "-q", "HEAD"):
+                return "main"
+            if args == ("config", "--get", "branch.main.remote"):
+                return branch_remote
         raise subprocess.CalledProcessError(2, ["git", *args])
     return git
 
@@ -100,12 +107,45 @@ class AuthinfoAppTest(unittest.TestCase):
                          "forgejo")
 
 
+class BaseForTest(unittest.TestCase):
+    """Check each service's API base at a web root."""
+
+    def test_bases(self):
+        cases = [(githost.Github, "https://github.com", githost.Github.base),
+                 (githost.Github, "https://gh.corp", "https://gh.corp/api/v3"),
+                 (githost.Gitlab, "https://gitlab.com", githost.Gitlab.base),
+                 (githost.Gitlab, "http://git.corp:8080",
+                  "http://git.corp:8080/api/v4"),
+                 (githost.Forgejo, "https://localhost", githost.Forgejo.base),
+                 (githost.Forgejo, "http://localhost:3123", githost.Forgejo.base),
+                 (githost.Forgejo, "http://localhost:3000",
+                  "http://localhost:3000/api/v1"),
+                 (githost.Forgejo, "http://poweredge.lan:3000",
+                  "http://poweredge.lan:3000/api/v1"),
+                 (githost.Bitbucket, "https://bitbucket.org", githost.Bitbucket.base),
+                 (githost.Bitbucket, "https://bb.corp", githost.Bitbucket.base)]
+        for service, web_root, base in cases:
+            self.assertEqual(service.base_for(web_root), base, (service.name, web_root))
+
+
+class RemoteWebRootTest(unittest.TestCase):
+    """Check the web server derived from a git remote url."""
+
+    def test_web_roots(self):
+        cases = {"http://poweredge.lan:3000/a/b.git": "http://poweredge.lan:3000",
+                 "https://u@git.corp/a/b.git": "https://git.corp",
+                 "ssh://git@git.corp:2222/a/b.git": "https://git.corp",
+                 "git@git.corp:a/b.git": "https://git.corp"}
+        for url, web_root in cases.items():
+            self.assertEqual(githost.remote_web_root(url), web_root, url)
+
+
 class GuessRemoteTest(unittest.TestCase):
     """Check which remote auto guesses from."""
 
-    def remote(self, remotes, given=None):
+    def remote(self, remotes, given=None, branch_remote=None):
         """Returns guess_remote's pick among these remote names."""
-        git = fake_git(dict.fromkeys(remotes, ""))
+        git = fake_git(dict.fromkeys(remotes, ""), branch_remote)
         with mock.patch.object(githost, "git", side_effect=git):
             return githost.guess_remote(given)
 
@@ -115,11 +155,43 @@ class GuessRemoteTest(unittest.TestCase):
     def test_remote_named_after_a_service_first(self):
         self.assertEqual(self.remote(["forgejo", "http-origin", "origin"]), "forgejo")
 
+    def test_then_the_branchs_remote(self):
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="mirror"),
+                         "mirror")
+
+    def test_service_name_wins_over_the_branchs_remote(self):
+        self.assertEqual(self.remote(["forgejo", "origin"], branch_remote="origin"),
+                         "forgejo")
+
+    def test_local_or_missing_branch_remote_is_skipped(self):
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="."), "origin")
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="gone"),
+                         "origin")
+
     def test_then_origin(self):
         self.assertEqual(self.remote(["mirror", "origin"]), "origin")
 
     def test_then_the_only_remote(self):
         self.assertEqual(self.remote(["mirror"]), "mirror")
+
+
+class DefaultRemoteTest(unittest.TestCase):
+    """Check which remote a command acts on without -R."""
+
+    def remote(self, remotes, branch_remote=None):
+        """Returns forgejo commands' default among these remote names."""
+        git = fake_git(dict.fromkeys(remotes, ""), branch_remote)
+        with mock.patch.object(githost, "git", side_effect=git):
+            return githost.default_remote(["forgejo"])
+
+    def test_the_services_remote_first(self):
+        self.assertEqual(self.remote(["origin", "forgejo"], "origin"), "forgejo")
+
+    def test_then_the_branchs_remote(self):
+        self.assertEqual(self.remote(["origin", "gitlab"], "gitlab"), "gitlab")
+
+    def test_then_origin_even_if_missing(self):
+        self.assertEqual(self.remote(["mirror"]), "origin")
 
 
 class MainAutoTest(unittest.TestCase):
@@ -147,6 +219,12 @@ class MainAutoTest(unittest.TestCase):
         self.assertEqual(pr_list.call_args.args[0].base,
                          "https://git.example.com/api/v1")
 
+    def test_self_hosted_remote_gets_its_own_base(self):
+        pr_list = self.run_main({"forgejo": "git@poweredge.lan:a/b.git"},
+                                ["-u", "alice", "auto", "ls-pr"])
+        self.assertEqual(pr_list.call_args.args[0].base,
+                         "https://poweredge.lan/api/v1")
+
     def test_unguessable_remote_exits(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as err, \
              self.assertRaises(SystemExit):
@@ -160,6 +238,55 @@ class MainAutoTest(unittest.TestCase):
             self.run_main({}, ["-u", "alice", "auto", "ls-pr"])
         self.assertIn("no git remote", err.getvalue())
 
+
+
+class NamedServiceBaseTest(unittest.TestCase):
+    """Check a named service's commands take the base from its remote."""
+
+    def base(self, remotes, argv=(), ls_pr_argv=()):
+        """Returns the base gfj ls-pr uses with these {name: url} remotes."""
+        with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
+             mock.patch.object(githost.Forgejo, "pr_list", autospec=True) as pr_list:
+            githost.main(["-a", os.devnull, "-u", "alice", *argv, "ls-pr",
+                          *ls_pr_argv], service=githost.Forgejo)
+        return pr_list.call_args.args[0].base
+
+    def test_service_remote_elsewhere_gets_its_base(self):
+        self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git",
+                                    "origin": "git@github.com:a/b.git"}),
+                         "https://poweredge.lan/api/v1")
+
+    def test_remote_on_another_service_keeps_the_default(self):
+        self.assertEqual(self.base({"origin": "git@github.com:a/b.git"}),
+                         githost.Forgejo.base)
+
+    def test_unguessable_remote_keeps_the_default(self):
+        self.assertEqual(self.base({"origin": "git@git.example.com:a/b.git"}),
+                         githost.Forgejo.base)
+
+    def test_given_remote_is_used(self):
+        self.assertEqual(self.base({"forgejo": "git@localhost:a/b.git",
+                                    "forgejo-pe": "git@pe.lan:a/b.git"},
+                                   ls_pr_argv=["-R", "forgejo-pe"]),
+                         "https://pe.lan/api/v1")
+
+    def test_base_url_still_overrides(self):
+        self.assertEqual(self.base({"forgejo": "git@poweredge.lan:a/b.git"},
+                                   ["-b", "http://poweredge.lan:3000/api/v1"]),
+                         "http://poweredge.lan:3000/api/v1")
+
+    def test_command_without_remote_option_uses_it_too(self):
+        remotes = {"forgejo": "git@poweredge.lan:a/b.git"}
+        with mock.patch.object(githost, "git", side_effect=fake_git(remotes)), \
+             mock.patch.object(githost.Forgejo, "list_repos",
+                               autospec=True) as list_repos:
+            githost.main(["-a", os.devnull, "-u", "alice", "ls-repo"],
+                         service=githost.Forgejo)
+        self.assertEqual(list_repos.call_args.args[0].base,
+                         "https://poweredge.lan/api/v1")
+
+    def test_outside_a_repo_keeps_the_default(self):
+        self.assertEqual(self.base({}), githost.Forgejo.base)
 
 if __name__ == "__main__":
     unittest.main()
