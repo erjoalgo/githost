@@ -134,7 +134,9 @@ class Service:
         return cls.base
 
     def read_authinfo(self) -> Optional[Auth]:
-        """Try looking up auth details from the user's authinfo file."""
+        """Try looking up auth details from the user's authinfo file.
+
+        Lines for other ports of the host are skipped (see authinfo_port_fits)."""
         auth = self.auth
         authinfo = auth.authinfo
         if authinfo and os.path.exists(authinfo):
@@ -151,12 +153,30 @@ class Service:
                 return None
             for line in lines:
                 m = pat.match(line)
-                if m:
+                # keys like port and app may follow the password in any order
+                rest = line[m.end():].split() if m else []
+                if m and self.authinfo_port_fits(dict(zip(rest[0::2], rest[1::2]))
+                                                 .get("port")):
                     auth.user = m.group(1)
                     auth.passwd = m.group(2)
                     print(f"found {machine} password in {authinfo}")
                     return auth
         return None
+
+    def authinfo_port_fits(self, port: Optional[str]) -> bool:
+        """Whether an authinfo line with this port, or None, is for the base.
+
+        A port fits only a base on it, 443 or 80 when the base names none. A
+        line without one fits a base that names no port, or the service's
+        default instance, e.g. machine localhost for http://localhost:3123,
+        but not another server on the host, e.g. http://localhost:3000."""
+        base = urllib.parse.urlparse(self.base)
+        if port is None:
+            default = urllib.parse.urlparse(type(self).base)
+            return base.port is None or (base.hostname, base.port) == (
+                default.hostname, default.port)
+        effective = base.port or {"http": 80, "https": 443}.get(base.scheme)
+        return port == str(effective)
 
     def api_host(self) -> str:
         """Extract the git-hosting service hostname."""
