@@ -13,7 +13,8 @@ command with the service already selected: `ggh`, `ggl`, `gbb` and `gfj`, e.g.
 
 Inside a repo, `auto` guesses the service from a git remote, e.g.
 `githost auto ls-pr`. The remote is `-R`, else the first one named after a
-service (`forgejo`, `gitlab`, ...), else `origin`, else the only one. A remote
+service (`forgejo`, `gitlab`, ...), else the current branch's remote
+(`branch.NAME.remote`), else `origin`, else the only one. A remote
 named after a service is that service, else the one its authinfo line is
 tagged with, e.g. `machine poweredge.lan login u password t port 3000 app
 forgejo` (`port` and `app` go after the password; a line with a port must have
@@ -22,7 +23,7 @@ the remote's). Otherwise its host is matched against each service's default
 that, a service whose name the remote's name or url contains
 (`forgejo-poweredge`, `https://forgejo.example.com/...`).
 Inside a repo, when the remote (`-R`, else the one named after the service,
-else `origin`) is guessed to be on the service, the API base comes from the
+else the current branch's, else `origin`) is guessed to be on the service, the API base comes from the
 remote's web server: an http(s) remote's scheme, host and port, or https on
 the host of an ssh remote. Then e.g. `ROOT/api/v1` for forgejo (the
 default instance on localhost), `ROOT/api/v4` for gitlab, `ROOT/api/v3` for
@@ -91,7 +92,7 @@ first column. Default branches and deleted branches are skipped. Columns: MR,
 state, last modified date, url, branch, title.
 
 Inside a clone of a GitLab project (the `gitlab` remote is used if present,
-otherwise `origin`; override with `-R REMOTE`):
+else the current branch's remote, else `origin`; override with `-R REMOTE`):
 
 `githost gitlab create-mr` opens a merge request from the current branch, which
 must already be pushed, into the default branch. The last commit message is

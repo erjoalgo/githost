@@ -10,13 +10,20 @@ from unittest import mock
 from githost import githost
 
 
-def fake_git(remotes):
-    """Returns a stand-in for githost.git in a repo with these {name: url} remotes."""
+def fake_git(remotes, branch_remote=None):
+    """Returns a stand-in for githost.git in a repo with these {name: url} remotes.
+
+    With branch_remote, the current branch (main) is configured with that remote."""
     def git(*args):
         if args == ("remote",):
             return "\n".join(remotes)
         if args[:2] == ("remote", "get-url") and args[2] in remotes:
             return remotes[args[2]]
+        if branch_remote is not None:
+            if args == ("symbolic-ref", "--short", "-q", "HEAD"):
+                return "main"
+            if args == ("config", "--get", "branch.main.remote"):
+                return branch_remote
         raise subprocess.CalledProcessError(2, ["git", *args])
     return git
 
@@ -133,9 +140,9 @@ class RemoteWebRootTest(unittest.TestCase):
 class GuessRemoteTest(unittest.TestCase):
     """Check which remote auto guesses from."""
 
-    def remote(self, remotes, given=None):
+    def remote(self, remotes, given=None, branch_remote=None):
         """Returns guess_remote's pick among these remote names."""
-        git = fake_git(dict.fromkeys(remotes, ""))
+        git = fake_git(dict.fromkeys(remotes, ""), branch_remote)
         with mock.patch.object(githost, "git", side_effect=git):
             return githost.guess_remote(given)
 
@@ -145,11 +152,43 @@ class GuessRemoteTest(unittest.TestCase):
     def test_remote_named_after_a_service_first(self):
         self.assertEqual(self.remote(["forgejo", "http-origin", "origin"]), "forgejo")
 
+    def test_then_the_branchs_remote(self):
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="mirror"),
+                         "mirror")
+
+    def test_service_name_wins_over_the_branchs_remote(self):
+        self.assertEqual(self.remote(["forgejo", "origin"], branch_remote="origin"),
+                         "forgejo")
+
+    def test_local_or_missing_branch_remote_is_skipped(self):
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="."), "origin")
+        self.assertEqual(self.remote(["mirror", "origin"], branch_remote="gone"),
+                         "origin")
+
     def test_then_origin(self):
         self.assertEqual(self.remote(["mirror", "origin"]), "origin")
 
     def test_then_the_only_remote(self):
         self.assertEqual(self.remote(["mirror"]), "mirror")
+
+
+class DefaultRemoteTest(unittest.TestCase):
+    """Check which remote a command acts on without -R."""
+
+    def remote(self, remotes, branch_remote=None):
+        """Returns forgejo commands' default among these remote names."""
+        git = fake_git(dict.fromkeys(remotes, ""), branch_remote)
+        with mock.patch.object(githost, "git", side_effect=git):
+            return githost.default_remote(["forgejo"])
+
+    def test_the_services_remote_first(self):
+        self.assertEqual(self.remote(["origin", "forgejo"], "origin"), "forgejo")
+
+    def test_then_the_branchs_remote(self):
+        self.assertEqual(self.remote(["origin", "gitlab"], "gitlab"), "gitlab")
+
+    def test_then_origin_even_if_missing(self):
+        self.assertEqual(self.remote(["mirror"]), "origin")
 
 
 class MainAutoTest(unittest.TestCase):

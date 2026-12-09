@@ -20,8 +20,8 @@ import urllib.parse
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import (TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Type,
-                    overload)
+from typing import (TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence,
+                    Tuple, Type, overload)
 
 import requests
 
@@ -554,9 +554,10 @@ class Gitlab(Service):
     def project_id(self, remote: Optional[str] = None) -> str:
         """Returns the url-encoded gitlab project path of the current repo.
 
-        Defaults to the "gitlab" remote if it exists, otherwise "origin"."""
+        Defaults to the "gitlab" remote if it exists, else the current
+        branch's remote, else "origin"."""
         if not remote:
-            remote = "gitlab" if "gitlab" in git("remote").split() else "origin"
+            remote = default_remote(["gitlab"])
         host, path = parse_remote_url(git("remote", "get-url", remote))
         if host != self.api_host():
             raise GithostError(
@@ -779,9 +780,10 @@ class Forgejo(Service):
     def repo_path(self, remote: Optional[str] = None) -> str:
         """Returns owner/repo of the current repo on forgejo.
 
-        Defaults to the "forgejo" remote if it exists, otherwise "origin"."""
+        Defaults to the "forgejo" remote if it exists, else the current
+        branch's remote, else "origin"."""
         if not remote:
-            remote = "forgejo" if "forgejo" in git("remote").split() else "origin"
+            remote = default_remote(["forgejo"])
         host, path = parse_remote_url(git("remote", "get-url", remote))
         if host != self.api_host():
             raise GithostError(
@@ -1162,13 +1164,13 @@ def remote_base(service: Type[Service], remote: Optional[str],
                 authinfo: Optional[str]) -> Optional[str]:
     """Returns the service's API base at a git remote's web server, or None.
 
-    The remote defaults to the one named after the service, else origin, as
-    the commands' own -R does. None unless guess_host_type agrees the remote
-    is on this service, so e.g. gfj in a repo whose origin is on github.com
-    keeps forgejo's default base."""
+    The remote defaults to the one named after the service, else the current
+    branch's, else origin, as the commands' own -R does. None unless
+    guess_host_type agrees the remote is on this service, so e.g. gfj in a
+    repo whose origin is on github.com keeps forgejo's default base."""
     try:
         if not remote:
-            remote = service.name if service.name in git("remote").split() else "origin"
+            remote = default_remote([service.name])
         url = git("remote", "get-url", remote)
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None
@@ -1189,19 +1191,42 @@ def remote_web_root(url: str) -> str:
     host, _ = parse_remote_url(url)
     return f"https://{host}"
 
+def branch_remote() -> Optional[str]:
+    """Returns the remote the current branch is configured with
+    (branch.NAME.remote), or None if detached, unset or "." (a local branch)."""
+    try:
+        branch = git("symbolic-ref", "--short", "-q", "HEAD")
+        remote = git("config", "--get", f"branch.{branch}.remote")
+    except subprocess.CalledProcessError:
+        return None
+    return None if remote == "." else remote
+
+def default_remote(names: Iterable[str]) -> str:
+    """Returns the remote a command acts on without -R.
+
+    The first remote with one of these names (e.g. the service's), else the
+    current branch's remote, else origin."""
+    remotes = git("remote").split()
+    named = [r for r in remotes if r in names]
+    if named:
+        return named[0]
+    branch = branch_remote()
+    if branch in remotes:
+        return branch
+    return "origin"
+
 def guess_remote(remote: Optional[str]) -> str:
     """Returns the remote githost auto guesses the service from.
 
     -R if given, else the first remote named after a service (the name the
-    commands look for), else origin, else the only remote."""
+    commands look for), else the current branch's remote, else origin, else
+    the only remote."""
     if remote:
         return remote
+    picked = default_remote(SERVICES)
     remotes = git("remote").split()
-    named = [r for r in remotes if r in SERVICES]
-    if named:
-        return named[0]
-    if "origin" in remotes or len(remotes) != 1:
-        return "origin"
+    if picked in remotes or len(remotes) != 1:
+        return picked
     return remotes[0]
 
 def main(argv: Optional[List[str]] = None,
@@ -1282,8 +1307,8 @@ def main(argv: Optional[List[str]] = None,
                                    help="repository name")
     parser_repocreate.set_defaults(func="repo_create")
 
-    remote_help = "git remote of the project (default: gitlab, else origin)"
-    pr_remote_help = "git remote of the repo (default: forgejo, else origin)"
+    remote_help = "git remote of the project (default: gitlab, else the branch's, else origin)"
+    pr_remote_help = "git remote of the repo (default: forgejo, else the branch's, else origin)"
 
     if supports("collaborator_add"):
         parser_collabadd = subparsers.add_parser(
