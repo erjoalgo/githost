@@ -690,6 +690,16 @@ class Forgejo(Service):
         req.auth = None
         req.headers["Authorization"] = f"token {self.auth.passwd}"
 
+    def on_base_host(self, url: str) -> str:
+        """Returns url at this instance's scheme, host and port.
+
+        Forgejo builds its Link headers from its own ROOT_URL, e.g.
+        http://localhost:3123, which isn't how a client reaching it by
+        another name or through a tunnel gets there."""
+        base = urllib.parse.urlparse(self.base)
+        return urllib.parse.urlparse(url)._replace(
+            scheme=base.scheme, netloc=base.netloc).geturl()
+
     def get_all(self, url: str, params: Optional[Dict[str, Any]] = None) -> List[Any]:
         """GET every page of a forgejo list endpoint."""
         items: List[Any] = []
@@ -699,7 +709,8 @@ class Forgejo(Service):
             resp = self.req_send(next_req, print_json=False)
             items.extend(resp.json())
             next_url = resp.links.get("next", {}).get("url")
-            next_req = requests.Request("GET", next_url) if next_url else None
+            next_req = (requests.Request("GET", self.on_base_host(next_url))
+                        if next_url else None)
         return items
 
     def get(self, url: str, params: Optional[Dict[str, Any]] = None) -> Any:

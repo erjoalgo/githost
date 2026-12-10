@@ -50,6 +50,19 @@ class ForgejoTest(unittest.TestCase):
         self.assertEqual(first.url, f"{API}/user/repos?limit=50")
         self.assertEqual(second.url, page2)
 
+    def test_get_all_follows_next_link_on_its_own_host(self):
+        # Forgejo's links name its ROOT_URL; a client reaching it at
+        # another address must keep using that address.
+        self.service.base = "http://gator123:3123/api/v1"
+        page2 = f"{API}/user/repos?limit=50&page=2"
+        self.send.side_effect = [
+            fake_response([{"id": 1}], headers={"Link": f'<{page2}>; rel="next"'}),
+            fake_response([{"id": 2}])]
+        self.assertEqual(self.service.get_all("/user/repos"), [{"id": 1}, {"id": 2}])
+        _, second = self.sent()
+        self.assertEqual(second.url,
+                         "http://gator123:3123/api/v1/user/repos?limit=50&page=2")
+
     def test_post_key(self):
         self.send.return_value = fake_response({})
         with tempfile.NamedTemporaryFile("w", suffix=".pub", delete=False) as fh:
