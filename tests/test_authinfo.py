@@ -35,6 +35,22 @@ class AuthinfoTest(unittest.TestCase):
         self.assertEqual(self.prompt_password("0"),
                          "machine api.github.com login alice password tok app github\n")
 
+    def test_empty_token_asks_again(self):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        authinfo = os.path.join(tmpdir.name, "authinfo")
+        service = githost.Github(
+            githost.Auth(user="alice", passwd=None, authinfo=authinfo))
+        with mock.patch("getpass.getpass", side_effect=["", "tok"]) as ask, \
+             mock.patch("sys.stdin.isatty", return_value=True), \
+             mock.patch("builtins.input", return_value="0"), \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(service.password(), "tok")
+        self.assertEqual(ask.call_count, 2)
+        with open(authinfo) as fh:
+            self.assertEqual(fh.read(), "machine api.github.com login alice "
+                             "password tok app github\n")
+
     def test_new_authinfo_is_private(self):
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
