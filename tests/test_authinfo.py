@@ -35,6 +35,19 @@ class AuthinfoTest(unittest.TestCase):
         self.assertEqual(self.prompt_password("0"),
                          "machine api.github.com login alice password tok app github\n")
 
+    def test_new_authinfo_is_private(self):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        authinfo = os.path.join(tmpdir.name, "authinfo")
+        service = githost.Github(
+            githost.Auth(user="alice", passwd="tok", authinfo=authinfo))
+        old_umask = os.umask(0o022)
+        try:
+            service.write_authinfo(authinfo)
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(os.stat(authinfo).st_mode & 0o777, 0o600)
+
     def test_without_a_terminal_exits_instead_of_prompting(self):
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "githost"
-version = "2026.12.08.1"
+version = "2026.12.08.2"
 dependencies = ["requests"]
 
 requires-python = ">=3.11"
