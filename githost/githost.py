@@ -169,9 +169,10 @@ class Service:
             raise ValueError(f"no hostname in base url {self.base!r}; check --base-url")
         return hostname
 
-    def write_authinfo(self, authinfo: Optional[str]) -> None:
+    def write_authinfo(self, authinfo: Optional[str],
+                       passwd: Optional[str] = None) -> None:
         """Persist the gathered credentials into the user's authinfo."""
-        user, passwd=self.user(), self.password()
+        user, passwd = self.user(), passwd or self.password()
         assert authinfo
         machine = self.api_host()
         # A new file is private (0600), like the token it holds; an existing
@@ -196,13 +197,16 @@ class Service:
                 raise GithostError(
                     f"no token for {login} at {self.api_host()} in "
                     f"{self.auth.authinfo}, and no terminal to ask for one")
-            self.auth.passwd = getpass.getpass(prompt)
+            passwd = ""
+            while not passwd:
+                # An empty answer, e.g. a paste that didn't land, would
+                # otherwise be saved and sent as the token.
+                passwd = getpass.getpass(prompt)
+            self.auth.passwd = passwd
             authinfo = self.auth.authinfo
-            passwd = self.auth.passwd
             if read_choice(["yes", "no"],
                            prompt=f"write to {authinfo}? ") == "yes":
-                self.write_authinfo(authinfo)
-            self.auth.passwd = passwd
+                self.write_authinfo(authinfo, passwd)
         assert self.auth.passwd is not None
         return self.auth.passwd
 
