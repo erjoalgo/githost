@@ -982,7 +982,7 @@ class Forgejo(Service):
         return lines
 
     def pr_wait(self, remote: Optional[str] = None, number: Optional[int] = None,
-                interval: float = 30, since: Optional[str] = None,
+                interval: float = 15, since: Optional[str] = None,
                 **kwargs: Any) -> None:
         """Block until a PR gets feedback after a given event, or after our own last
         one.
@@ -1473,8 +1473,8 @@ def main(argv: Optional[List[str]] = None,
         parser_prwait.add_argument("number", nargs="?", type=int,
                                    help="default: the open PR for the current branch")
         parser_prwait.add_argument("-R", "--remote", help=pr_remote_help)
-        parser_prwait.add_argument("-i", "--interval", type=float, default=30,
-                                   help="seconds between checks (default: 30)")
+        parser_prwait.add_argument("-i", "--interval", type=float, default=15,
+                                   help="seconds between checks (default: 15)")
         parser_prwait.add_argument("-s", "--since", metavar="EVENT",
                                    help="only feedback after this comment:ID "
                                    "or review:ID, or none for any "
