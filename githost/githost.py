@@ -314,7 +314,17 @@ class Service:
         return None
 
     def git_add_remote(self, name: str, url: str) -> None:
-        """Register the current githost service locally as a git remote."""
+        """Register the current githost service locally as a git remote.
+
+        A remote that already points at the url is left as is."""
+        if name in git("remote").split():
+            existing = git("remote", "get-url", name)
+            if existing != url:
+                raise GithostError(
+                    f"the repo was created, but remote {name} already points at "
+                    f"{existing}; to use the new repo: git remote set-url {name} {url}")
+            print(f"remote {name} already points at {url}")
+            return
         cmd = ["git", "remote", "add", name, url]
         subprocess.run(cmd, check = True)
 
