@@ -90,6 +90,34 @@ class ForgejoTest(unittest.TestCase):
             ["git", "remote", "add", "forgejo", "http://localhost:3123/alice/proj.git"],
             check=True)
 
+    def create_with_remote(self, existing):
+        """Run repo_create where the forgejo remote already is at a url."""
+        outputs = {"remote": "origin\nforgejo\n",
+                   "remote get-url forgejo": f"{existing}\n", "status": ""}
+        self.send.return_value = fake_response(
+            {"clone_url": "http://localhost:3123/alice/proj.git",
+             "html_url": "http://localhost:3123/alice/proj"})
+        with mock.patch("subprocess.check_output",
+                        side_effect=lambda cmd, **_: outputs[" ".join(cmd[1:])]), \
+             mock.patch("subprocess.run") as run, \
+             mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            try:
+                self.service.repo_create(repo_name="proj", description="desc")
+            finally:
+                run.assert_not_called()
+        return out.getvalue()
+
+    def test_repo_create_keeps_remote_already_at_the_repo(self):
+        out = self.create_with_remote("http://localhost:3123/alice/proj.git")
+        self.assertIn("already points at", out)
+        self.assertIn("http://localhost:3123/alice/proj\n", out)
+
+    def test_repo_create_reports_remote_elsewhere(self):
+        with self.assertRaisesRegex(githost.GithostError,
+                                    "was created, but remote forgejo already points at "
+                                    "http://other/alice/proj.git"):
+            self.create_with_remote("http://other/alice/proj.git")
+
 
 REMOTES = {"remote": "origin\nforgejo\n",
            "remote get-url forgejo": "http://localhost:3123/alice/proj.git\n",
